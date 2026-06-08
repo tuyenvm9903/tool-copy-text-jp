@@ -1,0 +1,2348 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MFG Layout Preview Generator</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --border: #d0d7de;
+      --muted: #57606a;
+      --bg: #f6f8fa;
+      --blue: #0969da;
+    }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", Arial, sans-serif;
+      background: var(--bg);
+      color: #1f2328;
+    }
+    main {
+      max-width: 1160px;
+      margin: 28px auto;
+      padding: 0 20px;
+    }
+    .card {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+      margin-bottom: 16px;
+      box-shadow: 0 1px 2px rgba(31, 35, 40, 0.06);
+    }
+    h1 {
+      margin: 0 0 8px;
+      font-size: 28px;
+    }
+    h2 {
+      margin: 0 0 12px;
+      font-size: 18px;
+    }
+    .note {
+      color: var(--muted);
+      line-height: 1.45;
+    }
+    .drop {
+      border: 2px dashed #8c959f;
+      border-radius: 14px;
+      padding: 36px 20px;
+      text-align: center;
+      background: #fbfbfc;
+      transition: 0.15s ease;
+    }
+    .drop.dragover {
+      border-color: var(--blue);
+      background: #ddf4ff;
+    }
+    .drop strong {
+      display: block;
+      font-size: 20px;
+      margin-bottom: 8px;
+    }
+    input[type="file"] {
+      margin-top: 14px;
+    }
+    button, a.button {
+      display: inline-block;
+      border: 0;
+      border-radius: 8px;
+      padding: 10px 14px;
+      margin: 8px 8px 0 0;
+      font-weight: 600;
+      cursor: pointer;
+      color: #fff;
+      background: var(--blue);
+      text-decoration: none;
+    }
+    button.secondary, a.secondary {
+      background: #57606a;
+    }
+    button:disabled, a.disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+      pointer-events: none;
+    }
+    .summary {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(120px, 1fr));
+      gap: 12px;
+    }
+    .metric {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      background: #f6f8fa;
+    }
+    .metric span {
+      display: block;
+      color: var(--muted);
+      font-size: 12px;
+      margin-bottom: 4px;
+    }
+    .metric b {
+      font-size: 18px;
+    }
+    .preview {
+      overflow: auto;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: #d4d0c8;
+      padding: 12px;
+    }
+    .form-preview {
+      display: inline-block;
+      background: #ece9d8;
+      border: 1px solid #808080;
+      padding: 8px 10px 10px;
+      box-shadow: 2px 2px 4px rgba(0, 0, 0, 0.15);
+    }
+    .form-preview-caption {
+      font-size: 12px;
+      color: #333;
+      margin-bottom: 6px;
+    }
+    .form-ruler-row {
+      display: flex;
+      align-items: flex-end;
+      gap: 0;
+    }
+    .form-ruler-corner {
+      width: 2.5em;
+      flex-shrink: 0;
+    }
+    .form-ruler-top {
+      margin: 0;
+      padding: 0 0 2px;
+      font: 13px/1 "MS Gothic", "MS PGothic", Consolas, monospace;
+      color: #000;
+      white-space: pre;
+      letter-spacing: 0;
+    }
+    .form-body {
+      display: flex;
+      gap: 0;
+    }
+    .form-ruler-left {
+      flex-shrink: 0;
+      width: 2.5em;
+      font: 16px/1.25 "MS Gothic", "MS PGothic", Consolas, monospace;
+      color: #000;
+      text-align: right;
+      padding-right: 6px;
+      user-select: none;
+    }
+    .form-ruler-left div {
+      height: 1.25em;
+    }
+    .form-canvas {
+      border: 2px dashed #cc0000;
+      background: #fff;
+      padding: 2px 4px;
+      box-sizing: border-box;
+      position: relative;
+    }
+    .form-frame-layer {
+      position: absolute;
+      inset: 2px 4px;
+      pointer-events: none;
+      z-index: 1;
+    }
+    .form-rule {
+      position: absolute;
+      box-sizing: border-box;
+    }
+    .form-rule-h {
+      border-top: 1px solid #222;
+      height: 0;
+    }
+    .form-rule-v {
+      border-left: 1px solid #222;
+      width: 0;
+    }
+    .form-line {
+      display: flex;
+      margin: 0;
+      height: 1.25em;
+    }
+    .form-romaji-row {
+      display: none;
+      font: 10px/1.3 Consolas, monospace;
+      color: #0055aa;
+      background: #dceeff;
+      padding: 1px 4px 1px 6px;
+      white-space: pre;
+      border-left: 3px solid #0077dd;
+      margin: 0;
+      letter-spacing: 0;
+    }
+    .form-preview.romaji-on .form-romaji-row {
+      display: block;
+    }
+    .romaji-toggle-btn {
+      margin-left: 12px;
+      padding: 2px 10px;
+      font-size: 11px;
+      cursor: pointer;
+      background: #1f6feb;
+      color: #fff;
+      border: 0;
+      border-radius: 4px;
+      vertical-align: middle;
+    }
+    .form-run.form-jp-click {
+      cursor: pointer;
+    }
+    .form-run.form-jp-click:hover {
+      background-color: #fff8e1;
+      outline: 1px dashed #f9a825;
+    }
+    .jp-report-table tbody tr.jp-click-row {
+      cursor: pointer;
+    }
+    .jp-report-table tbody tr.jp-click-row:hover {
+      background: #e8f4ff;
+    }
+    .jp-toast {
+      position: fixed;
+      right: 16px;
+      bottom: 16px;
+      max-width: 420px;
+      padding: 12px 16px;
+      background: #1f2328;
+      color: #f0f6fc;
+      border: 1px solid #30363d;
+      border-radius: 8px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+      font-size: 13px;
+      line-height: 1.45;
+      z-index: 9999;
+      opacity: 0;
+      transform: translateY(8px);
+      transition: opacity 0.2s, transform 0.2s;
+      pointer-events: none;
+    }
+    .jp-toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    .jp-toast code {
+      background: #0d1117;
+      color: #79c0ff;
+    }
+    .form-cells {
+      margin: 0;
+      padding: 0;
+      font: 16px/1.25 "MS Gothic", "MS PGothic", "Yu Gothic UI", "Meiryo", monospace;
+      white-space: pre;
+      letter-spacing: 0;
+      position: relative;
+      z-index: 2;
+      background-image: repeating-linear-gradient(
+        90deg,
+        transparent 0,
+        transparent calc(1ch - 1px),
+        #f0f0f0 calc(1ch - 1px),
+        #f0f0f0 1ch
+      );
+    }
+    .form-run.form-lit { color: #000; }
+    .form-run.form-hi { color: #c00; font-weight: bold; }
+    .form-run.form-title { color: #000; text-decoration: underline; }
+    .form-run.form-input {
+      color: #000;
+      background: #e8f4fc;
+      border-bottom: 2px solid #0066cc;
+    }
+    .form-run.form-ul { border-bottom: 1px solid #999; }
+    .form-legend {
+      margin-top: 8px;
+      font-size: 11px;
+      color: #444;
+    }
+    .preview svg {
+      display: block;
+      max-width: none;
+    }
+    textarea {
+      width: 100%;
+      min-height: 170px;
+      box-sizing: border-box;
+      padding: 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font: 15px/1.35 "MS Gothic", "MS PGothic", "Yu Gothic UI", "Meiryo", "Consolas", monospace;
+      background: #050505;
+      color: #00ff33;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font: 13px "MS Gothic", "MS PGothic", "Yu Gothic UI", "Meiryo", "Segoe UI", sans-serif;
+    }
+    th, td {
+      border-bottom: 1px solid #d8dee4;
+      padding: 6px 8px;
+      text-align: left;
+      white-space: nowrap;
+    }
+    th {
+      background: #f6f8fa;
+      position: sticky;
+      top: 0;
+    }
+    .table-wrap {
+      max-height: 320px;
+      overflow: auto;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+    .jp-report-wrap {
+      max-height: 560px;
+      border: 0;
+      border-radius: 0;
+      background: #fff;
+    }
+    .jp-report-table {
+      font: 15px/1.55 "Segoe UI", "Yu Gothic UI", "Meiryo", "Noto Sans JP", Arial, sans-serif;
+      border-collapse: collapse;
+    }
+    .jp-report-table th,
+    .jp-report-table td {
+      border-bottom: 1px solid #ececec;
+      padding: 10px 16px;
+      vertical-align: middle;
+      white-space: nowrap;
+    }
+    .jp-report-table th {
+      background: #fff;
+      color: #111;
+      font-weight: 700;
+      font-size: 15px;
+    }
+    .jp-report-table .pos-col {
+      width: 54px;
+      color: #666;
+      font-size: 13px;
+      text-align: right;
+    }
+    .jp-report-table .jp-col {
+      min-width: 180px;
+      font: 17px/1.55 "Yu Gothic UI", "Meiryo", "MS PGothic", sans-serif;
+      color: #111;
+    }
+    .jp-report-table .kana-col {
+      min-width: 230px;
+      font: 16px/1.55 "Yu Gothic UI", "Meiryo", "MS PGothic", sans-serif;
+      color: #111;
+    }
+    .jp-report-table .romaji-col {
+      min-width: 220px;
+      font: 15px/1.55 "Segoe UI", Arial, sans-serif;
+      color: #111;
+      letter-spacing: 0.01em;
+    }
+    .jp-report-table tr.jp-incomplete td {
+      background: #fff4e5;
+    }
+    .jp-report-table .missing-mark {
+      color: #b54708;
+      font-weight: 700;
+    }
+    .jp-missing-note {
+      margin-top: 10px;
+      color: #8a4b00;
+      font-size: 13px;
+    }
+    .warn {
+      border-left: 4px solid #bf8700;
+      padding-left: 12px;
+      color: #6e4b00;
+    }
+    .danger {
+      border-left: 4px solid #cf222e;
+      padding-left: 12px;
+      color: #82071e;
+    }
+    .lab-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(260px, 1fr));
+      gap: 12px;
+      margin-top: 12px;
+    }
+    .lab-panel {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      background: #f6f8fa;
+    }
+    .lab-panel.drop-panel {
+      border: 2px dashed #8c959f;
+      transition: 0.15s ease;
+      cursor: pointer;
+    }
+    .lab-panel.drop-panel:hover {
+      border-color: var(--blue);
+      background: #f0f7ff;
+    }
+    .lab-panel.drop-panel.dragover {
+      border-color: var(--blue);
+      background: #ddf4ff;
+    }
+    .lab-panel h3 {
+      margin: 0 0 8px;
+      font-size: 15px;
+    }
+    .mono-box {
+      max-height: 260px;
+      overflow: auto;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #0d1117;
+      color: #c9d1d9;
+      padding: 10px;
+      font: 12px/1.45 Consolas, "MS Gothic", monospace;
+      white-space: pre;
+    }
+    .smd-summary {
+      display: grid;
+      grid-template-columns: 120px 1fr;
+      gap: 4px 10px;
+      font-size: 13px;
+      word-break: break-all;
+    }
+    .smd-summary dt {
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .smd-summary dd {
+      margin: 0;
+    }
+    .checkbox-line {
+      display: block;
+      margin: 10px 0;
+      line-height: 1.4;
+    }
+    code {
+      background: #f6f8fa;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 2px 5px;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="card">
+      <h1>MFG Layout Preview Generator</h1>
+      <p class="note">
+        Kéo thả file <code>.MFG</code> hoặc <code>.xlsx</code> vào bên dưới.
+        Tool decode JEF hex → tiếng Nhật, vẽ preview FORM, và xuất <strong>bảng Row/Col/日本語/Romaji</strong>.
+        <br>Click chữ Nhật (copy) → chạy bat → FORM: <strong>項目→固定リテラル</strong> → click vị trí → <strong>F6/F8</strong>.
+      </p>
+    </div>
+
+    <div class="card">
+      <div class="lab-grid" style="margin:0">
+        <div id="dropZone" class="drop" style="border-radius:10px;padding:24px 16px;">
+          <strong>① Kéo thả file MFG</strong>
+          <div class="note">File <code>.MFG</code> từ dự án COBOL</div>
+          <input id="fileInput" type="file" accept=".mfg,.MFG,text/plain">
+        </div>
+        <div id="excelDropPanel" class="drop" style="border-radius:10px;padding:24px 16px;cursor:pointer;" onclick="if(event.target.tagName!=='INPUT')document.getElementById('excelInput').click()">
+          <strong>② Kéo thả file Excel (.xlsx)</strong>
+          <div class="note" id="excelSummary">File phân tích MFG — gen ra bảng Row / Col / 日本語 / Romaji</div>
+          <input id="excelInput" type="file" accept=".xlsx,.XLSX,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Summary</h2>
+      <div class="summary">
+        <div class="metric"><span>File</span><b id="fileName">-</b></div>
+        <div class="metric"><span>Form ID</span><b id="formId">-</b></div>
+        <div class="metric"><span>Size</span><b id="formSize">-</b></div>
+        <div class="metric"><span>Fields</span><b id="fieldCount">-</b></div>
+        <div class="metric"><span>Groups</span><b id="groupCount">-</b></div>
+      </div>
+      <p class="note" id="pfKeys">PF keys: -</p>
+      <p class="note" id="encodingInfo">Encoding: -</p>
+      <p class="note" id="decodeStats">JEF/literal decode: -</p>
+      <a id="downloadCsv" class="button disabled" download>Download CSV</a>
+      <a id="downloadSvg" class="button disabled" download>Download SVG image</a>
+      <a id="downloadTxt" class="button secondary disabled" download>Download TXT layout</a>
+    </div>
+
+    <div class="card">
+      <h2>FORM preview (編集画面)</h2>
+      <p class="note">Lưới giống NetCOBOL FORM: thước hàng/cột, khung đỏ — đặt item theo Row/Col trong CSV.</p>
+      <div id="preview" class="preview note">Chưa có file MFG.</div>
+    </div>
+
+    <div class="card">
+      <h2>Text layout</h2>
+      <textarea id="textLayout" readonly></textarea>
+    </div>
+
+    <div class="card">
+      <h2>Field CSV Preview</h2>
+      <div id="tableWrap" class="table-wrap note">Chưa có dữ liệu.</div>
+    </div>
+
+    <div class="card" id="jpReportCard" style="display:none">
+      <h2>Japanese Text Report — dễ nhìn, dễ viết</h2>
+      <p class="note"><strong>① Click copy</strong> → <strong>② chạy bat</strong> → <strong>③ FORM:</strong> 項目→固定リテラル, click Row/Col → <strong>F6/F8</strong>. <em>Phải bật chế độ 固定リテラル trước.</em></p>
+      <a id="downloadJpReport" class="button" download>Download .txt</a>
+      <a id="downloadJpCsv" class="button" download style="margin-left:8px">Download .csv (Excel)</a>
+      <div id="jpReportTable" class="table-wrap" style="margin-top:12px"></div>
+    </div>
+
+    <!-- hidden elements kept for JS compatibility -->
+    <div style="display:none">
+      <div id="seedDropPanel"></div>
+      <input id="seedSmdInput" type="file">
+      <div id="seedSmdSummary"></div>
+      <div id="excelDropPanel"></div>
+      <div id="patchTargets"></div>
+      <input id="patchConsent" type="checkbox">
+      <button id="downloadPatchedSmd"></button>
+      <div id="patchReport"></div>
+    </div>
+  </main>
+
+  <div id="jpToast" class="jp-toast" aria-live="polite"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/encoding-japanese@2.2.0/encoding.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/wanakana@5.3.1/umd/wanakana.min.js"></script>
+  <script src="jef-hex-decode.js"></script>
+  <script>
+    const state = {
+      urls: [],
+      seedSmd: null,
+      patchTargets: [],
+      currentParsed: null,
+      currentRows: []
+    };
+
+    let jpToastTimer = null;
+
+    function htmlAttrEscape(value) {
+      return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/"/g, '&quot;')
+        .replace(/</g, '&lt;');
+    }
+
+    function showJpToast(message) {
+      const node = document.getElementById('jpToast');
+      if (!node) return;
+      node.innerHTML = message;
+      node.classList.add('show');
+      if (jpToastTimer) clearTimeout(jpToastTimer);
+      jpToastTimer = setTimeout(() => node.classList.remove('show'), 5000);
+    }
+
+    function copyJapaneseForForm(text, label) {
+      const jp = String(text || '').trim();
+      if (!jp) return;
+      const done = () => {
+        const where = label ? htmlEscape(label) + ' — ' : '';
+        showJpToast(
+          where + 'Đã copy: <strong>' + htmlEscape(jp) + '</strong><br>'
+          + 'Chạy bat → FORM: 項目→固定リテラル → click vị trí → <strong>F6/F8</strong>.'
+        );
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(jp).then(done).catch(fallbackCopy);
+      } else {
+        fallbackCopy();
+      }
+
+      function fallbackCopy() {
+        const ta = document.createElement('textarea');
+        ta.value = jp;
+        ta.style.position = 'fixed';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+          done();
+        } catch (_err) {
+          showJpToast('Không copy được — hãy chọn chữ Nhật thủ công.');
+        }
+        document.body.removeChild(ta);
+      }
+    }
+
+    function attachJapaneseClickHandlers() {
+      const preview = document.getElementById('preview');
+      if (preview && !preview.dataset.jpBound) {
+        preview.dataset.jpBound = '1';
+        preview.addEventListener('click', (ev) => {
+          const node = ev.target.closest('[data-jp-text]');
+          if (!node || !node.dataset.jpText) return;
+          copyJapaneseForForm(node.dataset.jpText, node.dataset.jpLabel || '');
+        });
+      }
+
+      const jpTable = document.getElementById('jpReportTable');
+      if (jpTable && !jpTable.dataset.jpBound) {
+        jpTable.dataset.jpBound = '1';
+        jpTable.addEventListener('click', (ev) => {
+          const tr = ev.target.closest('tr.jp-click-row');
+          if (!tr || !tr.dataset.jpText) return;
+          copyJapaneseForForm(tr.dataset.jpText, tr.dataset.jpLabel || '');
+        });
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', attachJapaneseClickHandlers);
+
+    // ── Romaji helpers (IME typing guide) ───────────────────────────
+    // Compound words first — readings as typed in MS-IME / Google IME
+    const WORD_READINGS = {
+      '海外品入荷検収予定リスト': 'かいがいひんにゅうかけんしゅうよていりすと',
+      '海外品入荷': 'かいがいひんにゅうか',
+      '検収予定リスト': 'けんしゅうよていりすと',
+      '得意先注番': 'とくいさきちゅうばん',
+      '出力年月日': 'しゅつりょくねんがっぴ',
+      '出力日': 'しゅつりょくび',
+      '検収年月日': 'けんしゅうねんがっぴ',
+      '設変後': 'せっぺんご',
+      '設変': 'せっぺん',
+      '包装': 'ほうそう',
+      '取消': 'とりけし',
+      '確認': 'かくにん',
+      '管理': 'かんり',
+      '部番': 'ぶばん',
+      '在庫': 'ざいこ',
+      '納期': 'のうき',
+      '出荷': 'しゅっか',
+      '実績': 'じっせき',
+      '進度': 'しんど',
+      '得意先': 'とくいさき',
+      '注番': 'ちゅうばん',
+      '商品': 'しょうひん',
+      '商品名': 'しょうひんめい',
+      '商品コード': 'しょうひんこーど',
+      '原価': 'げんか',
+      '単価': 'たんか',
+      '数量': 'すうりょう',
+      '金額': 'きんがく',
+      '合計': 'ごうけい',
+      '仕入': 'しいれ',
+      '仕入先': 'しいれさき',
+      '発注': 'はっちゅう',
+      '受注': 'じゅちゅう',
+      '納入': 'のうにゅう',
+      '入荷': 'にゅうか',
+      '検収': 'けんしゅう',
+      '予定': 'よてい',
+      '一覧': 'いちらん',
+      '年月日': 'ねんがっぴ',
+      '年月': 'ねんげつ',
+      '色': 'いろ',
+      '引当': 'ひきあて',
+      '引合': 'ひきあい',
+      '引渡': 'ひきわたし',
+      '引落': 'ひきおとし',
+      '引数': 'ひきすう',
+      '引出': 'ひきだし',
+      '引用': 'いんよう',
+      '引': 'ひき',
+      '規格': 'きかく',
+      '仕様': 'しよう',
+      '材質': 'ざいしつ',
+      '寸法': 'すんぽう',
+      '重量': 'じゅうりょう',
+      '単位': 'たんい',
+      '状態': 'じょうたい',
+      '区分': 'くぶん',
+      '種別': 'しゅべつ',
+      '担当': 'たんとう',
+      '担当者': 'たんとうしゃ',
+      '連絡': 'れんらく',
+      '備考': 'びこう',
+      '摘要': 'てきよう',
+      '摘要欄': 'てきようらん',
+      '作成': 'さくせい',
+      '作成日': 'さくせいび',
+      '更新': 'こうしん',
+      '更新日': 'こうしんび',
+      '削除': 'さくじょ',
+      '追加': 'ついか',
+      '修正': 'しゅうせい',
+      '印刷': 'いんさつ',
+      '再印刷': 'さいいんさつ',
+      '終了': 'しゅうりょう',
+      '開始': 'かいし',
+      '実行': 'じっこう',
+      '処理': 'しょり',
+      '完了': 'かんりょう',
+      '未完了': 'みかんりょう',
+      '承認': 'しょうにん',
+      '却下': 'きゃっか',
+      '保留': 'ほりゅう',
+      '選択': 'せんたく',
+      '検索': 'けんさく',
+      '表示': 'ひょうじ',
+      '非表示': 'ひひょうじ',
+      '入力': 'にゅうりょく',
+      '出力': 'しゅつりょく',
+      '振替': 'ふりかえ',
+      '振込': 'ふりこみ',
+      '支払': 'しはらい',
+      '請求': 'せいきゅう',
+      '見積': 'みつもり',
+      '見積書': 'みつもりしょ',
+      '納品': 'のうひん',
+      '返品': 'へんぴん',
+      '返却': 'へんきゃく',
+      '廃棄': 'はいき',
+      '廃番': 'はいばん',
+      '旧番': 'きゅうばん',
+      '新番': 'しんばん',
+      '図番': 'ずばん',
+      '型番': 'かたばん',
+      '品番': 'ひんばん',
+      '品名': 'ひんめい',
+      '品目': 'ひんもく',
+      '工程': 'こうてい',
+      '作業': 'さぎょう',
+      '作業日': 'さぎょうび',
+      '作業者': 'さぎょうしゃ',
+      '検査': 'けんさ',
+      '検査日': 'けんさび',
+      '不良': 'ふりょう',
+      '良品': 'りょうひん',
+      '合格': 'ごうかく',
+      '不合格': 'ふごうかく',
+      '倉庫': 'そうこ',
+      '棚番': 'たなばん',
+      '棚卸': 'たなおろし',
+      '棚卸日': 'たなおろしび',
+      'ロット': 'ろっと',
+      'ロット番号': 'ろっとばんごう',
+      'シリアル': 'しりある',
+      'シリアル番号': 'しりあるばんごう',
+      '有効': 'ゆうこう',
+      '無効': 'むこう',
+      '最新': 'さいしん',
+      '最終': 'さいしゅう',
+      '初回': 'しょかい',
+      '前回': 'ぜんかい',
+      '今回': 'こんかい',
+      '次回': 'じかい',
+      '合計金額': 'ごうけいきんがく',
+      '税込': 'ぜいこみ',
+      '税抜': 'ぜぬき',
+      '消費税': 'しょうひぜい',
+      '税率': 'ぜいりつ',
+      '通貨': 'つうか',
+      '為替': 'かわせ',
+      'レート': 'れーと',
+      'ダイヤ表': 'だいやひょう',
+    };
+
+    const KANJI_MAP = {
+      '海': 'かい', '外': 'がい', '品': 'ひん', '入': 'にゅう', '荷': 'か',
+      '検': 'けん', '収': 'しゅう', '予': 'よ', '定': 'てい',
+      '出': 'しゅつ', '力': 'りょく', '日': 'にち', '期': 'き',
+      '年': 'ねん', '月': 'がつ', '取': 'と', '消': 'けし',
+      '確': 'かく', '認': 'にん', '一': 'いち', '覧': 'らん',
+      '表': 'ひょう', '示': 'じ', '画': 'が', '面': 'めん',
+      '帳': 'ちょう', '票': 'ひょう', '印': 'いん', '刷': 'さつ',
+      '更': 'こう', '新': 'しん', '削': 'さく', '除': 'じょ',
+      '登': 'とう', '録': 'ろく', '合': 'ごう', '計': 'けい',
+      '小': 'しょう', '数': 'すう', '量': 'りょう', '金': 'きん',
+      '額': 'がく', '価': 'か', '単': 'たん', '原': 'げん',
+      '売': 'うり', '買': 'かい', '費': 'ひ', '税': 'ぜい',
+      '区': 'く', '分': 'ぶん', '名': 'めい', '称': 'しょう',
+      '番': 'ばん', '号': 'ごう', '種': 'しゅ', '類': 'るい',
+      '処': 'しょ', '理': 'り', '実': 'じつ', '行': 'こう',
+      '終': 'しゅう', '了': 'りょう', '開': 'かい', '始': 'し',
+      '照': 'しょう', '会': 'かい', '社': 'しゃ', '部': 'ぶ',
+      '担': 'たん', '当': 'とう', '者': 'しゃ', '本': 'ほん',
+      '製': 'せい', '納': 'のう', '限': 'げん', '発': 'はつ',
+      '注': 'ちゅう', '受': 'じゅ', '件': 'けん', '文': 'もん',
+      '仕': 'し', '先': 'さき', '得': 'とく', '意': 'い',
+      '在': 'ざい', '庫': 'こ', '残': 'ざん', '高': 'だか',
+      '差': 'さ', '前': 'まえ', '回': 'かい', '今': 'こん',
+      '次': 'つぎ', '半': 'はん', '度': 'ど', '首': 'しゅ',
+      '累': 'るい', '決': 'けつ', '算': 'さん', '見': 'み',
+      '達': 'たつ', '成': 'せい', '率': 'りつ', '比': 'ひ',
+      '増': 'ぞう', '減': 'げん', '対': 'たい', '目': 'もく',
+      '標': 'ひょう', '現': 'げん', '上': 'うえ', '下': 'した',
+      '中': 'ちゅう', '工': 'こう', '場': 'じょう', '店': 'てん',
+      '倉': 'そう', '課': 'か', '係': 'かかり', '室': 'しつ',
+      '所': 'しょ', '棚': 'たな', '地': 'ち', '域': 'いき',
+      '国': 'こく', '内': 'ない', '輸': 'ゆ', '送': 'そう',
+      '着': 'ちゃく', '商': 'しょう', '物': 'もの', '資': 'し',
+      '材': 'ざい', '料': 'りょう', '時': 'じ', '秒': 'びょう',
+      '氏': 'し', '性': 'せい', '別': 'べつ', '住': 'じゅう',
+      '電': 'でん', '話': 'わ', '郵': 'ゆう', '便': 'びん',
+      '支': 'し', '払': 'はら', '込': 'こみ', '振': 'ふり',
+      '替': 'かえ', '座': 'ざ', '適': 'てき', '用': 'よう',
+      '不': 'ふ', '可': 'か', '有': 'ゆう', '無': 'む',
+      '済': 'すみ', '未': 'み', '完': 'かん', '待': 'まち',
+      '仮': 'かり', '変': 'へん', '戻': 'もど', '続': 'つづ',
+      '棟': 'とう', '方': 'かた', '左': 'ひだり', '右': 'みぎ',
+      '貸': 'かし', '借': 'かり', '績': 'せき', '進': 'しん',
+      '管': 'かん', '色': 'いろ', '引': 'ひき', '包': 'ほう', '装': 'そう',
+      '設': 'せつ', '後': 'ご', '員': 'いん', '連': 'れん',
+      '絡': 'らく', '型': 'がた', '式': 'しき', '規': 'き',
+      '準': 'じゅん', '備': 'び', '補': 'ほ', '追': 'つい',
+      '加': 'か', '異': 'い', '特': 'とく', '許': 'きょ',
+      '容': 'よう', '誤': 'ご', '正': 'せい', '値': 'ち',
+      '位': 'い', '換': 'かん', '演': 'えん', '点': 'てん',
+      '線': 'せん', '領': 'りょう', '範': 'はん', '側': 'がわ',
+      '裏': 'うら', '間': 'かん', '週': 'しゅう', '休': 'きゅう',
+      '報': 'ほう', '調': 'ちょう', '整': 'せい', '修': 'しゅう',
+      '保': 'ほ', '質': 'しつ', '重': 'じゅう', '軽': 'けい',
+      '長': 'ちょう', '短': 'たん', '幅': 'はば', '厚': 'あつ',
+      '深': 'しん', '広': 'こう', '狭': 'きょう', '大': 'だい',
+      '詳': 'しょう', '略': 'りゃく', '全': 'ぜん', '形': 'けい',
+      '態': 'たい', '状': 'じょう', '況': 'きょう', '程': 'てい',
+      '等': 'とう', '級': 'きゅう', '段': 'だん', '階': 'かい',
+      '層': 'そう', '曲': 'きょく', '直': 'ちょく', '横': 'おう',
+      '縦': 'じゅう', '角': 'かく', '丸': 'まる', '円': 'えん',
+      '向': 'こう', '辺': 'へん', '周': 'しゅう', '囲': 'かこ',
+      '巻': 'まき', '束': 'たば', '缶': 'かん', '箱': 'はこ',
+      '袋': 'ふくろ', '器': 'き', '具': 'ぐ', '構': 'こう',
+      '造': 'ぞう', '組': 'くみ', '配': 'はい', '列': 'れつ',
+      '並': 'へい', '順': 'じゅん', '様': 'よう', '版': 'はん',
+      '絵': 'え', '図': 'ず', '説': 'せつ', '明': 'めい',
+      '記': 'き', '存': 'ぞん', '復': 'ふく', '旧': 'きゅう',
+      '初': 'しょ', '末': 'まつ', '止': 'と', '停': 'てい',
+      '再': 'さい', '切': 'せつ', '割': 'わり', '応': 'おう',
+      '答': 'とう', '返': 'へん', '付': 'ふ', '添': 'そ',
+      '填': 'てん', '埋': 'まい', '退': 'たい', '却': 'きゃく',
+      '拒': 'きょ', '否': 'ひ', '禁': 'きん', '制': 'せい',
+      '約': 'やく', '縛': 'ばく', '解': 'かい', '放': 'ほう',
+      '閉': 'へい', '鎖': 'さ', '鍵': 'かぎ', '護': 'ご',
+      '監': 'かん', '督': 'とく', '査': 'さ', '審': 'しん',
+      '判': 'はん', '裁': 'さい', '要': 'よう', '摘': 'てき',
+      '欄': 'らん', '作': 'さく', '成': 'せい', '更': 'こう',
+      '印': 'いん', '刷': 'さつ', '承': 'しょう', '認': 'にん',
+      '却': 'きゃく', '留': 'りゅう', '選': 'せん', '択': 'たく',
+      '索': 'さく', '非': 'ひ', '振': 'ふり', '込': 'こみ',
+      '請': 'せい', '求': 'きゅう', '見': 'み', '積': 'せき',
+      '品': 'ひん', '返': 'へん', '廃': 'はい', '棄': 'き',
+      '旧': 'きゅう', '新': 'しん', '目': 'もく', '程': 'てい',
+      '作': 'さ', '業': 'ぎょう', '査': 'さ', '良': 'りょう',
+      '格': 'かく', '棚': 'たな', '卸': 'おろ', '効': 'こう',
+      '最': 'さい', '終': 'しゅう', '初': 'しょ', '回': 'かい',
+      '次': 'じ', '税': 'ぜい', '抜': 'ぬ', '費': 'ひ',
+      '通': 'つう', '為': 'ため', '替': 'かえ', '材': 'ざい',
+      '寸': 'すん', '法': 'ほう', '量': 'りょう', '単': 'たん',
+      '区': 'く', '分': 'ぶん', '別': 'べつ', '別': 'べつ',
+      '＆': '&', '№': 'No.',
+    };
+
+    const WORD_KEYS = Object.keys(WORD_READINGS).sort((a, b) => b.length - a.length);
+    const UNKNOWN_KANJI = new Set();
+
+    function isKanji(ch) {
+      const c = ch.charCodeAt(0);
+      return c >= 0x4E00 && c <= 0x9FFF;
+    }
+
+    function isKana(ch) {
+      const c = ch.charCodeAt(0);
+      return (c >= 0x3040 && c <= 0x309F) || (c >= 0x30A0 && c <= 0x30FF);
+    }
+
+    function kanjiRunToHiragana(run) {
+      for (const word of WORD_KEYS) {
+        if (run.startsWith(word)) {
+          return WORD_READINGS[word] + kanjiRunToHiragana(run.slice(word.length));
+        }
+      }
+      let out = '';
+      for (const ch of run) {
+        const reading = KANJI_MAP[ch];
+        if (reading !== undefined) {
+          out += reading;
+        } else {
+          UNKNOWN_KANJI.add(ch);
+          out += '[' + ch + ']';
+        }
+      }
+      return out;
+    }
+
+    function readingLooksIncomplete(japanese, reading) {
+      if (!japanese) return false;
+      if (reading.includes('[')) return true;
+      const kanjiCount = [...String(japanese)].filter(isKanji).length;
+      if (!kanjiCount) return false;
+      const kanaCount = (reading.match(/[\u3040-\u309F\u30A0-\u30FF]/g) || []).length;
+      return kanaCount === 0;
+    }
+
+    function buildJpGuide(text) {
+      const reading = japaneseToReading(text);
+      const romaji = japaneseToRomaji(text);
+      return {
+        japanese: text,
+        reading,
+        romaji,
+        incomplete: readingLooksIncomplete(text, reading)
+      };
+    }
+
+    function hasJapanese(text) {
+      return /[\u3040-\u9FFF\uFF01-\uFF60\u3000]/.test(String(text || ''));
+    }
+
+    // Built-in kana → romaji (no CDN needed)
+    const KANA_COMPOUND = {
+      'きゃ':'kya','きゅ':'kyu','きょ':'kyo',
+      'しゃ':'sha','しゅ':'shu','しょ':'sho',
+      'ちゃ':'cha','ちゅ':'chu','ちょ':'cho',
+      'にゃ':'nya','にゅ':'nyu','にょ':'nyo',
+      'ひゃ':'hya','ひゅ':'hyu','ひょ':'hyo',
+      'みゃ':'mya','みゅ':'myu','みょ':'myo',
+      'りゃ':'rya','りゅ':'ryu','りょ':'ryo',
+      'ぎゃ':'gya','ぎゅ':'gyu','ぎょ':'gyo',
+      'じゃ':'ja', 'じゅ':'ju', 'じょ':'jo',
+      'びゃ':'bya','びゅ':'byu','びょ':'byo',
+      'ぴゃ':'pya','ぴゅ':'pyu','ぴょ':'pyo',
+      'てぃ':'ti', 'でぃ':'di', 'ふぁ':'fa','ふぃ':'fi','ふぇ':'fe','ふぉ':'fo',
+    };
+    const KANA_SINGLE = {
+      'あ':'a','い':'i','う':'u','え':'e','お':'o',
+      'か':'ka','き':'ki','く':'ku','け':'ke','こ':'ko',
+      'が':'ga','ぎ':'gi','ぐ':'gu','げ':'ge','ご':'go',
+      'さ':'sa','し':'shi','す':'su','せ':'se','そ':'so',
+      'ざ':'za','じ':'ji','ず':'zu','ぜ':'ze','ぞ':'zo',
+      'た':'ta','ち':'chi','つ':'tsu','て':'te','と':'to',
+      'だ':'da','ぢ':'ji','づ':'zu','で':'de','ど':'do',
+      'な':'na','に':'ni','ぬ':'nu','ね':'ne','の':'no',
+      'は':'ha','ひ':'hi','ふ':'fu','へ':'he','ほ':'ho',
+      'ば':'ba','び':'bi','ぶ':'bu','べ':'be','ぼ':'bo',
+      'ぱ':'pa','ぴ':'pi','ぷ':'pu','ぺ':'pe','ぽ':'po',
+      'ま':'ma','み':'mi','む':'mu','め':'me','も':'mo',
+      'や':'ya','ゆ':'yu','よ':'yo',
+      'ら':'ra','り':'ri','る':'ru','れ':'re','ろ':'ro',
+      'わ':'wa','ゐ':'i','ゑ':'e','を':'o','ん':'n',
+    };
+
+    function kanaToRomaji(text) {
+      // katakana → hiragana
+      let s = String(text)
+        .replace(/[\u30A1-\u30F6]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0x60))
+        .replace(/\u30F4/g, 'ぶ');
+      let result = '';
+      let i = 0;
+      while (i < s.length) {
+        const ch = s[i];
+        const next = s[i + 1] || '';
+        const next2 = s[i + 2] || '';
+        if (ch === 'ー' || ch === '\u30FC') {
+          // long vowel: repeat last vowel in romaji
+          const last = result.slice(-1);
+          if ('aeiou'.includes(last)) result += last;
+          i++;
+          continue;
+        }
+        if (ch === 'っ') {
+          const r2 = KANA_COMPOUND[next + next2] || KANA_SINGLE[next] || '';
+          if (r2) result += r2[0];
+          i++;
+          continue;
+        }
+        const comp = KANA_COMPOUND[ch + next];
+        if (comp) { result += comp; i += 2; continue; }
+        const single = KANA_SINGLE[ch];
+        if (single !== undefined) { result += single; i++; continue; }
+        result += ch;
+        i++;
+      }
+      return result;
+    }
+
+    function japaneseToHiragana(text) {
+      let s = String(text)
+        .replace(/[\uFF01-\uFF5E]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
+        .replace(/\u3000/g, ' ')
+        .replace(/[Ａ-Ｚａ-ｚ０-９]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0));
+      s = s
+        .replace(/№/g, 'ナンバー')
+        .replace(/\bNo\.?/gi, 'ナンバー');
+      let out = '';
+      let i = 0;
+      while (i < s.length) {
+        const ch = s[i];
+        if (isKanji(ch)) {
+          let run = '';
+          while (i < s.length && isKanji(s[i])) { run += s[i]; i++; }
+          out += kanjiRunToHiragana(run);
+          continue;
+        }
+        if (isKana(ch)) {
+          let run = '';
+          while (i < s.length && isKana(s[i])) { run += s[i]; i++; }
+          out += run.replace(/[\u30A1-\u30F6]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60));
+          continue;
+        }
+        out += ch;
+        i++;
+      }
+      return out;
+    }
+
+    function japaneseToReading(text) {
+      return japaneseToHiragana(text)
+        .replace(/\s*:\s*/g, ':')
+        .replace(/\s*：\s*/g, ':')
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
+
+    function japaneseToRomaji(text) {
+      if (!text) return '';
+      const reading = japaneseToReading(text);
+      let romaji = kanaToRomaji(reading);
+      // tidy punctuation for IME guide
+      romaji = romaji
+        .replace(/\s*：\s*/g, ':')
+        .replace(/\s*．\s*/g, '.')
+        .replace(/\s*，\s*/g, ',')
+        .replace(/\s+/g, ' ')
+        .trim();
+      return romaji;
+    }
+
+    const dropZone = document.getElementById('dropZone');
+    const fileInput = document.getElementById('fileInput');
+    const seedSmdInput = document.getElementById('seedSmdInput');
+    const excelInput = document.getElementById('excelInput');
+    const patchConsent = document.getElementById('patchConsent');
+    const downloadPatchedSmd = document.getElementById('downloadPatchedSmd');
+
+    dropZone.addEventListener('dragover', (event) => {
+      event.preventDefault();
+      dropZone.classList.add('dragover');
+    });
+
+    dropZone.addEventListener('dragleave', () => {
+      dropZone.classList.remove('dragover');
+    });
+
+    dropZone.addEventListener('drop', (event) => {
+      event.preventDefault();
+      dropZone.classList.remove('dragover');
+      if (event.dataTransfer.files.length > 0) {
+        routeDroppedFile(event.dataTransfer.files[0]);
+      }
+    });
+
+    fileInput.addEventListener('change', () => {
+      if (fileInput.files.length > 0) {
+        handleFile(fileInput.files[0]);
+      }
+    });
+
+    seedSmdInput.addEventListener('change', () => {
+      if (seedSmdInput.files.length > 0) {
+        handleSeedSmdFile(seedSmdInput.files[0]);
+      }
+    });
+
+    excelInput.addEventListener('change', () => {
+      if (excelInput.files.length > 0) {
+        handleExcelAnalysisFile(excelInput.files[0]);
+      }
+    });
+
+    patchConsent.addEventListener('change', updatePatchGate);
+    downloadPatchedSmd.addEventListener('click', downloadPatchedSmdCopy);
+
+    // Dedicated drop zones for SMD seed and Excel panels
+    setupDropPanel('seedDropPanel', (file) => {
+      if (/\.smd$/i.test(file.name)) {
+        handleSeedSmdFile(file);
+      } else {
+        document.getElementById('seedSmdSummary').textContent = 'Sai file: cần file .smd, bạn thả vào file "' + file.name + '"';
+      }
+    });
+    setupDropPanel('excelDropPanel', (file) => {
+      if (/\.xlsx$/i.test(file.name)) {
+        handleExcelAnalysisFile(file);
+      } else {
+        document.getElementById('excelSummary').textContent = 'Sai file: cần file .xlsx, bạn thả vào file "' + file.name + '"';
+      }
+    });
+
+    function setupDropPanel(id, onFile) {
+      const panel = document.getElementById(id);
+      if (!panel) return;
+      panel.addEventListener('dragover', (e) => { e.preventDefault(); e.stopPropagation(); panel.classList.add('dragover'); });
+      panel.addEventListener('dragleave', (e) => { e.stopPropagation(); panel.classList.remove('dragover'); });
+      panel.addEventListener('drop', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        panel.classList.remove('dragover');
+        if (e.dataTransfer.files.length > 0) onFile(e.dataTransfer.files[0]);
+      });
+      // Clicking the panel (outside the input) also triggers the input
+      panel.addEventListener('click', (e) => {
+        if (e.target.tagName === 'INPUT') return;
+        const input = panel.querySelector('input[type="file"]');
+        if (input) input.click();
+      });
+    }
+
+    function routeDroppedFile(file) {
+      if (/\.smd$/i.test(file.name)) {
+        handleSeedSmdFile(file);
+        return;
+      }
+      if (/\.xlsx$/i.test(file.name)) {
+        handleExcelAnalysisFile(file);
+        return;
+      }
+      handleFile(file);
+    }
+
+    async function handleFile(file) {
+      try {
+        const bytes = await file.arrayBuffer();
+        const decoded = decodeMfg(bytes);
+        const text = decoded.text;
+        const parsed = parseMfg(text, file.name);
+        const rows = buildFieldRows(parsed);
+        applyKnownLabelMap(parsed, rows);
+        state.currentParsed = parsed;
+        state.currentRows = rows;
+        state.patchTargets = buildPatchTargetsFromRows(rows);
+        const decodeSummary = summarizeDecode(rows);
+        const csv = toCsv(rows);
+        const terminalHtml = renderTerminalHtml(parsed, rows);
+        const svg = renderSvg(parsed, rows);
+        const txt = renderTextLayout(parsed, rows);
+
+        renderSummary(file, parsed, rows, decoded, decodeSummary);
+        renderPreview(terminalHtml);
+        renderText(txt);
+        renderTable(rows);
+        renderJpReport(rows);
+        renderPatchTargets();
+        updatePatchGate();
+        setDownloads(parsed.formId || stripExt(file.name), csv, svg, txt);
+      } catch (err) {
+        console.error(err);
+        renderSummary(file, { formId: '-', rows: 0, cols: 0, groups: [], pfKeys: [] }, [], null, {});
+        renderPreview('<p class="note" style="color:#ff6b6b;">Lỗi xử lý file: ' + htmlEscape(err && err.message ? err.message : String(err)) + '</p>');
+        document.getElementById('textLayout').value = '';
+        document.getElementById('tableWrap').classList.add('note');
+        document.getElementById('tableWrap').textContent = 'Không tạo được bảng field.';
+      }
+    }
+
+    function decodeMfg(buffer) {
+      const bytes = new Uint8Array(buffer);
+      const encodings = ['SJIS', 'CP932', 'EUCJP', 'UTF8'];
+
+      if (typeof Encoding !== 'undefined') {
+        let detected = Encoding.detect(bytes);
+        if (!detected || detected === 'UNICODE') {
+          detected = 'SJIS';
+        }
+        const candidates = [detected, 'SJIS', 'CP932'].filter((value, index, list) => list.indexOf(value) === index);
+        let best = null;
+
+        for (const from of candidates) {
+          try {
+            const unicode = Encoding.convert(bytes, { to: 'UNICODE', from, type: 'array' });
+            const text = Encoding.codeToString(unicode);
+            const bad = countReplacementChars(text);
+            if (!best || bad < best.bad) {
+              best = { text, encoding: from, bad };
+            }
+          } catch (_) {}
+        }
+
+        if (best) {
+          return best;
+        }
+      }
+
+      const decoderLabels = ['windows-31j', 'shift_jis', 'cp932'];
+      let best = null;
+      for (const label of decoderLabels) {
+        try {
+          const text = new TextDecoder(label, { fatal: false }).decode(bytes);
+          const bad = countReplacementChars(text);
+          if (!best || bad < best.bad) {
+            best = { text, encoding: label, bad };
+          }
+        } catch (_) {}
+      }
+
+      return best || {
+        text: new TextDecoder('utf-8', { fatal: false }).decode(bytes),
+        encoding: 'utf-8 (fallback)',
+        bad: Number.MAX_SAFE_INTEGER
+      };
+    }
+
+    function countReplacementChars(text) {
+      return (String(text).match(/\uFFFD/g) || []).length;
+    }
+
+    async function handleSeedSmdFile(file) {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      state.seedSmd = {
+        file,
+        bytes,
+        sha256: await sha256Hex(bytes)
+      };
+      document.getElementById('seedSmdSummary').innerHTML = [
+        '<dl class="smd-summary">',
+        `<dt>Name</dt><dd>${htmlEscape(file.name)}</dd>`,
+        `<dt>Size</dt><dd>${bytes.length} bytes</dd>`,
+        `<dt>SHA-256</dt><dd>${htmlEscape(state.seedSmd.sha256)}</dd>`,
+        '</dl>'
+      ].join('');
+      updatePatchGate();
+    }
+
+    async function handleExcelAnalysisFile(file) {
+      if (typeof XLSX === 'undefined') {
+        document.getElementById('excelSummary').textContent = 'XLSX library chưa tải được. Hãy dùng MFG drag/drop thay Excel.';
+        return;
+      }
+
+      const bytes = await file.arrayBuffer();
+      const workbook = XLSX.read(bytes, { type: 'array' });
+      const sheetName = workbook.SheetNames.find((name) => /field/i.test(name)) || workbook.SheetNames[0];
+      const sheet = workbook.Sheets[sheetName];
+      const matrix = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+      const rows = buildRowsFromExcelMatrix(matrix);
+      state.currentParsed = {
+        sourceName: file.name,
+        formId: 'CP050',
+        rows: 23,
+        cols: 80,
+        pfKeys: [],
+        fields: [],
+        groups: []
+      };
+      state.currentRows = rows;
+      state.patchTargets = buildPatchTargetsFromRows(rows);
+      document.getElementById('excelSummary').innerHTML = [
+        '<dl class="smd-summary">',
+        `<dt>Workbook</dt><dd>${htmlEscape(file.name)}</dd>`,
+        `<dt>Sheet</dt><dd>${htmlEscape(sheetName)}</dd>`,
+        `<dt>Rows read</dt><dd>${rows.length}</dd>`,
+        `<dt>Text targets</dt><dd>${state.patchTargets.length}</dd>`,
+        '</dl>'
+      ].join('');
+      renderJpReport(state.currentRows);
+      renderPatchTargets();
+      updatePatchGate();
+    }
+
+    function buildRowsFromExcelMatrix(matrix) {
+      const headerIndex = matrix.findIndex((row) => row.some((cell) => String(cell).trim() === 'Field Name'));
+      if (headerIndex < 0) return [];
+      const headers = matrix[headerIndex].map((cell) => String(cell).trim());
+      const idx = (name) => headers.findIndex((header) => header.toLowerCase() === name.toLowerCase());
+      const fieldIdx = idx('Field Name');
+      const rowIdx = idx('Row');
+      const colIdx = idx('Column');
+      const lenIdx = idx('Length');
+      const typeIdx = idx('Type');
+      const lineHIdx = idx('attr_line_h');
+      const lineVIdx = idx('attr_line_v');
+      const rawIdx = idx('literal_raw');
+      const decodedIdx = idx('literal_decoded');
+
+      const rows = [];
+      for (const sourceRow of matrix.slice(headerIndex + 1)) {
+        const fieldId = String(sourceRow[fieldIdx] || '').trim();
+        if (!fieldId) continue;
+        const mfgType = String(sourceRow[typeIdx] || '').trim();
+        const literalRaw = String(sourceRow[rawIdx] || '').trim();
+        const decoded = String(sourceRow[decodedIdx] || '').trim();
+        const attr = [
+          String(sourceRow[lineHIdx] || '').trim(),
+          String(sourceRow[lineVIdx] || '').trim(),
+          literalRaw ? 'X' + literalRaw : ''
+        ].filter(Boolean).join(' ');
+        const literalInfo = literalRaw
+          ? JefHexDecode.decodeJefHex(literalRaw)
+          : { text: decoded, hex: '', status: decoded ? 'excel-decoded' : 'empty' };
+
+        rows.push({
+          Seq: rows.length + 1,
+          FieldId: fieldId,
+          Row: Number(sourceRow[rowIdx]),
+          Col: Number(sourceRow[colIdx]),
+          Length: Number(sourceRow[lenIdx]),
+          MfgType: mfgType,
+          FormItemType: mapFormType(mfgType),
+          Literal: literalInfo.text || decoded,
+          HexRaw: literalRaw,
+          DecodeStatus: literalInfo.status || 'excel',
+          Attr: attr,
+          Group: '',
+          ManualReview: '',
+          RawLine: ''
+        });
+      }
+      return rows;
+    }
+
+    function buildPatchTargetsFromRows(rows) {
+      const targets = [];
+      for (const row of rows) {
+        if (row.FormItemType !== 'FixedLiteral') continue;
+        const text = formatLabelText(row);
+        if (!text || text === '-' || text.startsWith('[JEF HEX]')) continue;
+        targets.push({
+          fieldId: row.FieldId,
+          row: Number(row.Row),
+          col: Number(row.Col),
+          len: fieldLength(row) || Number(row.Length) || text.length,
+          text
+        });
+      }
+      return targets;
+    }
+
+    function makePlaceholderString(fieldId, text) {
+      // CP932 Japanese is ~2 bytes/char; pad placeholder so it fits
+      const approxBytes = Array.from(String(text)).reduce((n, ch) => n + (ch.charCodeAt(0) > 0x7e ? 2 : 1), 0);
+      const total = Math.max(approxBytes, fieldId.length + 4);
+      const pad = Math.max(0, total - fieldId.length);
+      return fieldId + '_'.repeat(pad);
+    }
+
+    function renderJpReport(rows) {
+      const jpRows = rows.filter((row) => hasJapanese(String(row.Literal || '')));
+      const card = document.getElementById('jpReportCard');
+      const tableDiv = document.getElementById('jpReportTable');
+
+      if (!jpRows.length) {
+        card.style.display = 'none';
+        return;
+      }
+      card.style.display = '';
+      UNKNOWN_KANJI.clear();
+
+      // Build display table
+      const cols = ['Row', 'Col', 'Chữ Nhật', 'Cách đọc Hiragana/Katakana', 'Romaji / cách gõ'];
+      const dataRows = jpRows.map((row) => {
+        const guide = buildJpGuide(row.Literal);
+        return {
+          Row: row.Row,
+          Col: row.Col,
+          'Chữ Nhật': guide.japanese,
+          'Cách đọc Hiragana/Katakana': guide.reading,
+          'Romaji / cách gõ': guide.romaji,
+          incomplete: guide.incomplete
+        };
+      });
+      const incompleteCount = dataRows.filter((r) => r.incomplete).length;
+
+      const html = [
+        '<table class="jp-report-table"><thead><tr>',
+        '<th class="pos-col">Row</th>',
+        '<th class="pos-col">Col</th>',
+        '<th class="jp-col">Chữ Nhật</th>',
+        '<th class="kana-col">Cách đọc Hiragana/Katakana</th>',
+        '<th class="romaji-col">Romaji / cách gõ</th>',
+        '</tr></thead><tbody>',
+        ...dataRows.map((r) => {
+          const reading = r['Cách đọc Hiragana/Katakana'];
+          const romaji = r['Romaji / cách gõ'];
+          const rowClass = r.incomplete ? ' class="jp-incomplete"' : '';
+          const readingHtml = htmlEscape(reading).replace(/\[([一-龯])\]/g, '<span class="missing-mark">[$1]</span>');
+          const label = `Row ${r.Row} Col ${r.Col}`;
+          const jpText = r['Chữ Nhật'];
+          return '<tr class="jp-click-row"' + rowClass
+            + ` data-jp-text="${htmlAttrEscape(jpText)}"`
+            + ` data-jp-label="${htmlAttrEscape(label)}"`
+            + ` title="Click → copy Kanji (${htmlAttrEscape(label)})">`
+            + `<td class="pos-col">${htmlEscape(r.Row)}</td>`
+            + `<td class="pos-col">${htmlEscape(r.Col)}</td>`
+            + `<td class="jp-col">${htmlEscape(r['Chữ Nhật'])}</td>`
+            + `<td class="kana-col">${readingHtml}</td>`
+            + `<td class="romaji-col">${htmlEscape(romaji)}</td>`
+            + '</tr>';
+        }),
+        '</tbody></table>',
+        incompleteCount
+          ? `<div class="jp-missing-note">Có ${incompleteCount} dòng chưa đủ cách đọc. Kanji thiếu: ${htmlEscape([...UNKNOWN_KANJI].join(' '))}</div>`
+          : ''
+      ].join('');
+      tableDiv.classList.add('jp-report-wrap');
+      tableDiv.innerHTML = html;
+      attachJapaneseClickHandlers();
+
+      // Build .txt content
+      const maxJp = Math.max(...dataRows.map((r) => r['Chữ Nhật'].length), 12);
+      const maxReading = Math.max(...dataRows.map((r) => r['Cách đọc Hiragana/Katakana'].length), 24);
+      const maxRo = Math.max(...dataRows.map((r) => r['Romaji / cách gõ'].length), 16);
+      const sep = '-'.repeat(6 + 6 + maxJp + maxReading + maxRo + 10);
+      const txtLines = [
+        'Japanese Text Report',
+        sep,
+        `${'Row'.padEnd(5)} ${'Col'.padEnd(5)} ${'Chữ Nhật'.padEnd(maxJp + 2)} ${'Cách đọc Hiragana/Katakana'.padEnd(maxReading + 2)} Romaji / cách gõ`,
+        sep,
+        ...dataRows.map((r) =>
+          `${String(r.Row).padEnd(5)} ${String(r.Col).padEnd(5)} ${r['Chữ Nhật'].padEnd(maxJp + 2)} ${r['Cách đọc Hiragana/Katakana'].padEnd(maxReading + 2)} ${r['Romaji / cách gõ']}`
+        ),
+        sep
+      ];
+      const txtContent = txtLines.join('\n');
+
+      // Build .csv content
+      const csvLines = [
+        cols.map((c) => '"' + c + '"').join(','),
+        ...dataRows.map((r) => cols.map((c) => '"' + String(r[c] || '').replace(/"/g, '""') + '"').join(','))
+      ];
+      const csvContent = '\uFEFF' + csvLines.join('\r\n'); // BOM for Excel UTF-8
+
+      // Set download links
+      const formId = (rows[0] && rows[0].FieldId ? 'report' : 'report');
+      const txtBlob = new Blob([txtContent], { type: 'text/plain;charset=utf-8' });
+      const csvBlob = new Blob([csvContent], { type: 'text/csv;charset=utf-8' });
+      const txtUrl = URL.createObjectURL(txtBlob);
+      const csvUrl = URL.createObjectURL(csvBlob);
+      state.urls.push(txtUrl, csvUrl);
+
+      const dlTxt = document.getElementById('downloadJpReport');
+      dlTxt.href = txtUrl;
+      dlTxt.download = 'japanese_text_report.txt';
+      dlTxt.classList.remove('disabled');
+
+      const dlCsv = document.getElementById('downloadJpCsv');
+      dlCsv.href = csvUrl;
+      dlCsv.download = 'japanese_text_report.csv';
+      dlCsv.classList.remove('disabled');
+    }
+
+    function renderPatchTargets() {
+      const node = document.getElementById('patchTargets');
+      if (!state.patchTargets.length) {
+        node.textContent = 'Load MFG or Excel to build fixed text targets.';
+        return;
+      }
+
+      // Build table rows showing target info + the FORM placeholder string
+      const lines = state.patchTargets.map((target) => {
+        const placeholder = makePlaceholderString(target.fieldId, target.text);
+        return { target, placeholder };
+      });
+
+      // Render as text + show placeholder section below
+      node.innerHTML = '';
+
+      // Info lines
+      const pre = document.createElement('pre');
+      pre.style.margin = '0 0 10px';
+      pre.textContent = lines
+        .map(({ target }) => `${target.fieldId.padEnd(8)} row=${String(target.row).padStart(2)} col=${String(target.col).padStart(2)} len=${String(target.len).padStart(2)}  ${target.text}`)
+        .join('\n');
+      node.appendChild(pre);
+
+      // Placeholder strings section
+      const guide = document.createElement('div');
+      guide.style.cssText = 'border-top:1px solid #444;padding-top:8px;margin-top:4px;';
+      guide.innerHTML = '<b style="color:#58a6ff">Placeholder strings — gõ vào FORM text item (リテラル):</b>';
+
+      for (const { target, placeholder } of lines) {
+        const row = document.createElement('div');
+        row.style.cssText = 'display:flex;align-items:center;gap:8px;margin-top:6px;flex-wrap:wrap;';
+
+        const code = document.createElement('code');
+        code.style.cssText = 'flex:1;min-width:0;word-break:break-all;background:#161b22;border:1px solid #30363d;border-radius:4px;padding:3px 6px;color:#e6edf3;font-size:12px;';
+        code.textContent = placeholder;
+
+        const btn = document.createElement('button');
+        btn.textContent = 'Copy';
+        btn.style.cssText = 'flex-shrink:0;padding:3px 10px;font-size:11px;cursor:pointer;background:#238636;color:#fff;border:0;border-radius:4px;';
+        btn.onclick = () => {
+          navigator.clipboard.writeText(placeholder).then(() => {
+            btn.textContent = 'Copied!';
+            setTimeout(() => { btn.textContent = 'Copy'; }, 1500);
+          }).catch(() => {
+            // fallback: select the code text
+            const range = document.createRange();
+            range.selectNodeContents(code);
+            const sel = window.getSelection();
+            sel.removeAllRanges();
+            sel.addRange(range);
+          });
+        };
+
+        const romaji = japaneseToRomaji(target.text);
+        const label = document.createElement('span');
+        label.style.cssText = 'font-size:11px;color:#8b949e;flex-shrink:0;max-width:200px;';
+        label.innerHTML = `→ ${htmlEscape(target.text)}` + (romaji && romaji !== target.text ? `<br><span style="color:#58a6ff;font-style:italic;">${htmlEscape(romaji)}</span>` : '');
+
+        row.appendChild(code);
+        row.appendChild(btn);
+        row.appendChild(label);
+        guide.appendChild(row);
+      }
+
+      // Download all button
+      const allBtn = document.createElement('button');
+      allBtn.textContent = 'Download FORM placeholder guide (.txt)';
+      allBtn.style.cssText = 'margin-top:10px;padding:5px 12px;font-size:12px;cursor:pointer;background:#1f6feb;color:#fff;border:0;border-radius:4px;';
+      allBtn.onclick = () => {
+        const content = [
+          '== FORM Placeholder Guide ==',
+          '== Tạo text item trong FORM với nội dung (リテラル) bên dưới ==',
+          '',
+          ...lines.map(({ target, placeholder }) =>
+            `${placeholder.padEnd(40)}  ← ${target.fieldId}  row=${target.row} col=${target.col}  text: ${target.text}`
+          ),
+          '',
+          '== Sau khi tạo và save SMD, kéo vào tool để patch =='
+        ].join('\n');
+        const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'FORM_placeholder_guide.txt';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
+      };
+      guide.appendChild(allBtn);
+
+      node.appendChild(guide);
+    }
+
+    function updatePatchGate() {
+      const ok = Boolean(state.seedSmd && state.patchTargets.length && patchConsent.checked);
+      const report = document.getElementById('patchReport');
+      if (!state.seedSmd) {
+        report.textContent = 'Load SMD seed first. Seed should contain ASCII placeholders that start with FieldId.';
+      } else if (!state.patchTargets.length) {
+        report.textContent = 'Load MFG or Excel analysis to build text targets.';
+      } else if (!patchConsent.checked) {
+        report.textContent = 'Tick consent to enable download.';
+      } else {
+        report.textContent = 'Ready. Click download to patch placeholders and create a new SMD copy.';
+      }
+    }
+
+    function downloadPatchedSmdCopy() {
+      const missing = [];
+      if (!state.seedSmd) missing.push('SMD seed');
+      if (!state.patchTargets.length) missing.push('MFG or Excel fixed text targets');
+      if (!patchConsent.checked) missing.push('consent checkbox');
+      if (missing.length) {
+        document.getElementById('patchReport').textContent = 'Cannot download yet. Missing: ' + missing.join(', ');
+        updatePatchGate();
+        return;
+      }
+      const result = patchSmdTextPlaceholders(state.seedSmd.bytes, state.patchTargets);
+      document.getElementById('patchReport').textContent = result.report.join('\n');
+      if (result.patchedCount === 0) {
+        return;
+      }
+      const baseName = stripExt(state.seedSmd.file.name) || 'SMD';
+      const outName = `${baseName}.textpatched.smd`;
+      const blob = new Blob([result.bytes], { type: 'application/octet-stream' });
+      const url = URL.createObjectURL(blob);
+      state.urls.push(url);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = outName;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+    }
+
+    function patchSmdTextPlaceholders(sourceBytes, targets) {
+      const bytes = new Uint8Array(sourceBytes);
+      const report = [];
+      let patchedCount = 0;
+      for (const target of targets) {
+        const targetBytes = encodeCp932(target.text);
+        const slot = findAsciiPlaceholderSlot(bytes, target.fieldId);
+        if (!slot) {
+          report.push(`SKIP ${target.fieldId}: placeholder not found. Text item must start exactly with ${target.fieldId}.`);
+          continue;
+        }
+        if (targetBytes.length > slot.length) {
+          report.push(`SKIP ${target.fieldId}: text ${targetBytes.length} bytes > placeholder slot ${slot.length} bytes. Make placeholder longer in FORM.`);
+          continue;
+        }
+        bytes.set(targetBytes, slot.offset);
+        bytes.fill(0x20, slot.offset + targetBytes.length, slot.offset + slot.length);
+        patchedCount += 1;
+        report.push(`OK   ${target.fieldId}: slot ${slot.length} bytes at ${toHexOffset(slot.offset)} -> ${target.text}`);
+      }
+      report.push('');
+      if (patchedCount === 0) {
+        report.push('NO FILE DOWNLOADED: no placeholders were patched.');
+        report.push('Create placeholder text items in FORM first, e.g. N04270____________________, then save seed SMD and load it here.');
+      } else {
+        report.push(`Patched ${patchedCount} placeholder(s). Open downloaded SMD in FORM.exe and run 定義エラー一覧 before using.`);
+      }
+      return { bytes, report, patchedCount };
+    }
+
+    function findAsciiPlaceholderSlot(bytes, fieldId) {
+      const pattern = Array.from(fieldId, (ch) => ch.charCodeAt(0));
+      for (let i = 0; i <= bytes.length - pattern.length; i++) {
+        let matched = true;
+        for (let j = 0; j < pattern.length; j++) {
+          if (bytes[i + j] !== pattern[j]) {
+            matched = false;
+            break;
+          }
+        }
+        if (!matched) continue;
+
+        const start = i;
+        let end = i + pattern.length;
+        while (end < bytes.length && isPlaceholderFillerByte(bytes[end]) && end - start < 80) end++;
+        return { offset: start, length: end - start };
+      }
+      return null;
+    }
+
+    function isPlaceholderFillerByte(byte) {
+      return byte === 0x20 || byte === 0x5F || byte === 0x2D || byte === 0x2E || (byte >= 0x30 && byte <= 0x39) || (byte >= 0x41 && byte <= 0x5A) || (byte >= 0x61 && byte <= 0x7A);
+    }
+
+    function encodeCp932(text) {
+      if (typeof Encoding !== 'undefined') {
+        return new Uint8Array(Encoding.convert(Encoding.stringToCode(String(text)), {
+          from: 'UNICODE',
+          to: 'SJIS',
+          type: 'array'
+        }));
+      }
+      throw new Error('encoding-japanese is required to encode CP932/SJIS text.');
+    }
+
+    async function sha256Hex(bytes) {
+      if (globalThis.crypto?.subtle) {
+        const digest = await crypto.subtle.digest('SHA-256', bytes);
+        return bytesToHex(new Uint8Array(digest), '');
+      }
+      return 'unavailable: WebCrypto not enabled for this page';
+    }
+
+    function bytesToHex(bytes, sep = ' ') {
+      return Array.from(bytes, (b) => b.toString(16).padStart(2, '0').toUpperCase()).join(sep);
+    }
+
+    function toHexOffset(offset) {
+      return '0x' + offset.toString(16).toUpperCase().padStart(4, '0');
+    }
+
+    function parseMfg(text, sourceName) {
+      const lines = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
+      let stateName = '';
+      let formId = '';
+      let rows = 23;
+      let cols = 80;
+      const pfKeys = [];
+      const fields = [];
+      const groups = [];
+      let lastField = null;
+
+      for (const raw of lines) {
+        const line = raw.replace(/\r$/, '');
+        if (/^\/ID\b/.test(line)) { stateName = 'ID'; continue; }
+        if (/^\/FUNCTION\b/.test(line)) { stateName = 'FUNCTION'; continue; }
+        if (/^\/FIELD\b/.test(line)) { stateName = 'FIELD'; continue; }
+        if (/^\/GROUP\b/.test(line)) { stateName = 'GROUP'; continue; }
+        if (/^\/END\b/.test(line)) { break; }
+
+        if (stateName === 'ID') {
+          const parts = line.trim().split(/\s+/).filter(Boolean);
+          if (parts.length >= 2) {
+            formId = parts[0];
+            if (parts.length >= 3) {
+              rows = Number(parts[1]);
+              cols = Number(parts[2]);
+            } else if (/^\d{5}$/.test(parts[1])) {
+              rows = Number(parts[1].slice(0, 2));
+              cols = Number(parts[1].slice(2));
+            }
+          }
+        } else if (stateName === 'FUNCTION') {
+          const parts = line.trim().split(/\s+/).filter(Boolean);
+          for (const part of parts.slice(1)) {
+            if (/^\d{2}$/.test(part)) {
+              pfKeys.push('PF' + Number(part));
+            } else if (/(\d{2})F(?=\d)/gi.test(part)) {
+              const re = /(\d{2})F(?=\d)/gi;
+              let m;
+              while ((m = re.exec(part)) !== null) {
+                pfKeys.push('PF' + Number(m[1]));
+              }
+            }
+          }
+        } else if (stateName === 'FIELD') {
+          if (line.trimStart().startsWith('-')) {
+            if (lastField) {
+              lastField.attrRaw = (lastField.attrRaw + ' ' + line.trim()).trim();
+              lastField.rawLine += ' | ' + line.trim();
+            }
+            continue;
+          }
+
+          const field = parseFieldLine(line);
+          if (field) {
+            fields.push(field);
+            lastField = field;
+          }
+        } else if (stateName === 'GROUP') {
+          const parts = line.trim().split(/\s+/).filter(Boolean);
+          if (parts.length >= 2) {
+            const members = parts.slice(1).map((member) => {
+              const match = member.match(/^(\d+)([A-Z0-9]{6})$/);
+              return match ? match[2] : member;
+            });
+            groups.push({ group: parts[0], members });
+          }
+        }
+      }
+
+      return { sourceName, formId, rows, cols, pfKeys, fields, groups };
+    }
+
+    function parseFieldLine(line) {
+      const lineTrim = line.trimEnd();
+      if (!lineTrim || lineTrim.startsWith('*')) return null;
+
+      let work = lineTrim;
+      let fieldId = '';
+      let row = null;
+      const compact = lineTrim.match(/^([A-Z0-9]{6})(\d{1,2})\s+(.+)$/);
+
+      if (compact) {
+        fieldId = compact[1];
+        row = Number(compact[2]);
+        work = compact[3];
+      } else if (!/^[A-Z0-9]{6}\s+/.test(lineTrim)) {
+        return null;
+      }
+
+      let tokens = work.split(/\s+/).filter(Boolean);
+      if (!fieldId) {
+        if (tokens.length < 3) return null;
+        fieldId = tokens[0];
+        row = Number(tokens[1]);
+        tokens = tokens.slice(2);
+      }
+
+      if (tokens.length < 2) return null;
+      const colLen = parseColLen(tokens[0], tokens[1]);
+      const typeIdx = colLen.usedNext ? 2 : 1;
+      if (tokens.length <= typeIdx) return null;
+      const attrRaw = tokens.length > typeIdx + 1 ? tokens.slice(typeIdx + 1).join(' ') : '';
+
+      return {
+        fieldId,
+        row,
+        col: Number(colLen.col),
+        length: colLen.len,
+        mfgType: tokens[typeIdx],
+        attrRaw,
+        rawLine: lineTrim
+      };
+    }
+
+    function parseColLen(tok, nextTok) {
+      if (nextTok && /^(?:\d{1,2}|EP)$/.test(nextTok)) {
+        return { col: tok, len: nextTok, usedNext: true };
+      }
+      if (/^\d{3,}$/.test(tok)) {
+        return { col: tok.slice(0, -2), len: tok.slice(-2), usedNext: false };
+      }
+      return { col: tok, len: nextTok, usedNext: true };
+    }
+
+    function buildFieldRows(parsed) {
+      const groupByField = new Map();
+      for (const group of parsed.groups) {
+        for (const member of group.members) {
+          if (!groupByField.has(member)) groupByField.set(member, []);
+          groupByField.get(member).push(group.group);
+        }
+      }
+
+      return parsed.fields.map((field, index) => {
+        const literalInfo = resolveLiteral(field);
+        const formItemType = mapFormType(field.mfgType);
+        return {
+          Seq: index + 1,
+          FieldId: field.fieldId,
+          Row: field.row,
+          Col: field.col,
+          Length: field.length,
+          MfgType: field.mfgType,
+          FormItemType: formItemType,
+          Literal: literalInfo.text,
+          HexRaw: literalInfo.hex,
+          DecodeStatus: literalInfo.status,
+          Attr: field.attrRaw,
+          Group: (groupByField.get(field.fieldId) || []).join(';'),
+          ManualReview: isOutOfBounds(field, parsed) ? 'OutOfBounds' : '',
+          RawLine: field.rawLine
+        };
+      });
+    }
+
+    function resolveLiteral(field) {
+      if (!/^(FX|FXN|CFX)$/.test(field.mfgType)) {
+        return { text: '', hex: '', status: 'n/a' };
+      }
+
+      const attr = stripLiteralAttrs(field.attrRaw || '');
+      const hex = JefHexDecode.extractHexFromAttr(field.attrRaw || '') || getHexLiteral(attr);
+
+      if (hex) {
+        const decoded = JefHexDecode.decodeJefHex(hex);
+        if (decoded.text) {
+          return { text: decoded.text, hex, status: decoded.status };
+        }
+        return { text: '[JEF HEX] ' + hex, hex, status: decoded.status };
+      }
+
+      const direct = JefHexDecode.sanitizeLiteralText(attr);
+      if (direct) {
+        return { text: direct, hex: '', status: 'direct-cp932' };
+      }
+
+      return { text: '', hex: '', status: 'empty' };
+    }
+
+    function summarizeDecode(rows) {
+      const counts = {};
+      for (const row of rows) {
+        const key = row.DecodeStatus || 'unknown';
+        counts[key] = (counts[key] || 0) + 1;
+      }
+      return counts;
+    }
+
+    function applyKnownLabelMap(parsed, rows) {
+      const formId = String(parsed.formId || '').toUpperCase();
+      const maps = {};
+
+      const map = maps[formId];
+      if (!map) return;
+
+      for (const row of rows) {
+        if (!map[row.FieldId]) continue;
+        if (row.DecodeStatus === 'jef-failed' || row.DecodeStatus === 'jef-partial' || !row.Literal || row.Literal.startsWith('[JEF HEX]')) {
+          row.Literal = map[row.FieldId];
+          row.DecodeStatus = 'builtin-override';
+        }
+      }
+    }
+
+    function mapFormType(type) {
+      if (/^(FX|FXN|CFX)$/.test(type)) return 'FixedLiteral';
+      if (/^RN|^RNS/.test(type)) return 'NumericInputOutput';
+      if (/^RF|^RK|^DRF/.test(type)) return 'AlphaInputOutput';
+      if (/^WT|^EWT/.test(type)) return 'Output';
+      return 'ManualReview';
+    }
+
+    function getHexLiteral(attr) {
+      return JefHexDecode.extractHexFromAttr(attr);
+    }
+
+    function sanitizeLiteralText(text) {
+      return JefHexDecode.sanitizeLiteralText(text);
+    }
+
+    function stripLiteralAttrs(attrRaw) {
+      let text = String(attrRaw || '').trim();
+      const visualAttrs = new Set([
+        'HB', 'HR', 'UV', 'VU', 'UW', 'WU', 'OW', 'WO',
+        'H', 'N', 'B', 'R', 'W', 'C', 'Y', 'M', 'P', 'U', 'V', 'Z'
+      ]);
+
+      while (text) {
+        const match = text.match(/^(\S+)(?:\s+|$)/);
+        if (!match) break;
+        const token = match[1];
+        if (!visualAttrs.has(token) && !/^C0$/.test(token) && !/^\d+$/.test(token)) {
+          break;
+        }
+        text = text.slice(match[0].length).trimStart();
+      }
+
+      return text;
+    }
+
+    function isOutOfBounds(field, parsed) {
+      return Number(field.row) > parsed.rows || Number(field.col) > parsed.cols;
+    }
+
+    function toCsv(rows) {
+      const headers = ['Seq', 'FieldId', 'Row', 'Col', 'Length', 'MfgType', 'FormItemType', 'Literal', 'HexRaw', 'DecodeStatus', 'Attr', 'Group', 'ManualReview', 'RawLine'];
+      const lines = [headers.map(csvCell).join(',')];
+      for (const row of rows) {
+        lines.push(headers.map((key) => csvCell(row[key] ?? '')).join(','));
+      }
+      return lines.join('\r\n');
+    }
+
+    function csvCell(value) {
+      return '"' + String(value).replace(/"/g, '""') + '"';
+    }
+
+    function renderTerminalHtml(parsed, rows) {
+      const rowsN = parsed.rows;
+      const colsN = parsed.cols;
+      const chars = Array.from({ length: rowsN }, () => Array(colsN).fill(' '));
+      const meta = Array.from({ length: rowsN }, () => Array.from({ length: colsN }, () => ({})));
+
+      // Build fieldId → romaji / japanese maps
+      const romajiByField = new Map();
+      const japaneseByField = new Map();
+      const rowRomaji = Array.from({ length: rowsN }, () => []);
+      for (const row of rows) {
+        const lit = formatLabelText(row);
+        if (hasJapanese(lit)) {
+          japaneseByField.set(row.FieldId, lit);
+          const romaji = japaneseToRomaji(lit);
+          romajiByField.set(row.FieldId, romaji);
+          const rIdx = Number(row.Row) - 1;
+          if (rIdx >= 0 && rIdx < rowsN) rowRomaji[rIdx].push(romaji);
+        }
+      }
+
+      function setMeta(r, c, patch) {
+        if (r < 0 || r >= rowsN || c < 0 || c >= colsN) return;
+        meta[r][c] = Object.assign({}, meta[r][c], patch);
+      }
+
+      function placeChars(r, c, text, len, kind, options, fieldId) {
+        if (!text || r < 0 || r >= rowsN || c < 0 || c >= colsN) return;
+        const maxLen = len > 0 ? len : text.length;
+        const pad = Math.max(0, maxLen - text.length);
+        const startPad = options && options.center ? Math.floor(pad / 2) : 0;
+        for (let i = 0; i < text.length && c + startPad + i < colsN; i++) {
+          const col = c + startPad + i;
+          if (chars[r][col] === ' ' || meta[r][col].kind === 'ul') {
+            chars[r][col] = text[i];
+            setMeta(r, col, { kind, fieldId });
+          }
+        }
+      }
+
+      for (const row of rows) {
+        if (shouldSkipTerminalField(row)) continue;
+
+        const r = Number(row.Row) - 1;
+        const c = Number(row.Col) - 1;
+        const len = fieldLength(row) || Number(row.Length) || 0;
+        if (r < 0 || r >= rowsN || c < 0 || c >= colsN) continue;
+
+        const text = formatLabelText(row);
+        const isLit = row.FormItemType === 'FixedLiteral';
+        const isInput = row.FormItemType === 'NumericInputOutput' || row.FormItemType === 'AlphaInputOutput';
+        const isTitle = isLit && len >= 16 && text.length >= 10 && !hasAttr(row, 'V');
+
+        if (text) {
+          placeChars(r, c, text, len, isTitle ? 'title' : 'text', { center: isTitle }, row.FieldId);
+        }
+
+        if (isInput && len > 0) {
+          for (let i = 0; i < len && c + i < colsN; i++) {
+            setMeta(r, c + i, { kind: 'input', fieldId: row.FieldId });
+          }
+        } else if (isLit && hasAttr(row, 'U') && len > 0 && !text) {
+          for (let i = 0; i < len && c + i < colsN; i++) {
+            setMeta(r, c + i, { kind: 'ul', fieldId: row.FieldId });
+          }
+        }
+      }
+
+      const parts = [
+        '<div class="form-preview">',
+        `<div class="form-preview-caption">編集画面 — ${htmlEscape(parsed.formId || 'MFG')} (${rowsN}×${colsN}) · hover ô có FieldId<button class="romaji-toggle-btn" onclick="const p=this.closest('.form-preview');p.classList.toggle('romaji-on');this.textContent=p.classList.contains('romaji-on')?'Hide ローマ字':'Show ローマ字';">Show ローマ字</button></div>`,
+        '<div class="form-ruler-row"><div class="form-ruler-corner"></div>',
+        `<pre class="form-ruler-top">${htmlEscape(buildTopRuler(colsN))}</pre></div>`,
+        '<div class="form-body"><div class="form-ruler-left">'
+      ];
+
+      for (let r = 0; r < rowsN; r++) {
+        parts.push(`<div>${r + 1}</div>`);
+      }
+      parts.push('</div><div class="form-canvas">');
+      parts.push(renderFormRules(rows, rowsN, colsN));
+
+      for (let r = 0; r < rowsN; r++) {
+        parts.push('<div class="form-line"><pre class="form-cells">');
+        let run = '';
+        let runClass = 'form-ch';
+        let runTitle = '';
+        let runFieldId = '';
+        let runJpText = '';
+
+        function flushRun() {
+          if (!run) return;
+          const tip = runTitle ? ` title="${htmlEscape(runTitle)}"` : '';
+          const jpAttrs = runJpText
+            ? ` class="form-run ${runClass} form-jp-click" data-jp-text="${htmlAttrEscape(runJpText)}" data-jp-label="${htmlAttrEscape(runTitle)}"`
+            : ` class="form-run ${runClass}"`;
+          parts.push(`<span${jpAttrs}${tip}>${htmlEscape(run)}</span>`);
+          run = '';
+          runTitle = '';
+          runFieldId = '';
+          runJpText = '';
+        }
+
+        function classForCell(m) {
+          const classes = ['form-ch'];
+          if (m.kind === 'title') classes.push('form-title');
+          else if (m.hi) classes.push('form-hi');
+          else if (m.kind === 'input') classes.push('form-input');
+          else if (m.kind === 'text') classes.push('form-lit');
+          else if (m.kind === 'ul') classes.push('form-ul');
+          return classes.join(' ');
+        }
+
+        function tipForCell(m, colIndex) {
+          if (!m.fieldId && !m.kind) return '';
+          const base = m.fieldId ? `${m.fieldId} · Row ${r + 1} Col ${colIndex + 1}` : `Row ${r + 1} Col ${colIndex + 1}`;
+          const romaji = m.fieldId && romajiByField.get(m.fieldId);
+          return romaji ? `${base} · ${romaji}` : base;
+        }
+
+        for (let c = 0; c < colsN; c++) {
+          const m = meta[r][c] || {};
+          const cls = classForCell(m);
+          const ch = chars[r][c] === ' ' ? '\u00A0' : chars[r][c];
+          const tip = tipForCell(m, c);
+          const fieldId = m.fieldId || '';
+          const jpText = fieldId && japaneseByField.get(fieldId) || '';
+          const isJpRun = (cls.includes('form-lit') || cls.includes('form-title')) && jpText;
+          const nextJp = isJpRun ? jpText : '';
+          if (cls !== runClass || tip !== runTitle || nextJp !== runJpText) {
+            flushRun();
+            runClass = cls;
+            runTitle = tip;
+            runFieldId = fieldId;
+            runJpText = nextJp;
+          }
+          run += ch;
+        }
+        flushRun();
+        parts.push('</pre></div>');
+        const romajiLine = rowRomaji[r].join('  ');
+        parts.push(`<div class="form-romaji-row">${htmlEscape(romajiLine)}</div>`);
+      }
+
+      parts.push(
+        '</div></div>',
+        '<div class="form-legend">■ chữ đen = 固定リテラル · nền xanh + gạch = input · đặt item theo Row/Col trong CSV</div>',
+        '</div>'
+      );
+      return parts.join('');
+    }
+
+    function renderFormRules(rows, rowsN, colsN) {
+      const rules = [];
+      for (const row of rows) {
+        if (row.FormItemType !== 'FixedLiteral') continue;
+        const r = Number(row.Row);
+        const c = Number(row.Col);
+        const len = fieldLength(row) || Number(row.Length) || 0;
+        if (r < 1 || r > rowsN || c < 1 || c > colsN) continue;
+
+        const text = sanitizeLiteralText(row.Literal || '');
+        const isDecorative = !text || text === '-';
+
+        if (hasAttr(row, 'U') && len > 0 && isDecorative) {
+          const width = Math.min(len, colsN - c + 1);
+          rules.push(`<span class="form-rule form-rule-h" title="${htmlEscape(row.FieldId)} · Row ${r} Col ${c} Len ${width}" style="left:${c - 1}ch;top:${(r - 1) * 1.25}em;width:${width}ch"></span>`);
+        }
+
+        if (hasAttr(row, 'V') && len === 0 && isDecorative) {
+          rules.push(`<span class="form-rule form-rule-v" title="${htmlEscape(row.FieldId)} · Row ${r} Col ${c}" style="left:${c - 1}ch;top:${(r - 1) * 1.25}em;height:1.25em"></span>`);
+        }
+      }
+
+      if (!rules.length) return '';
+      return `<div class="form-frame-layer">${rules.join('')}</div>`;
+    }
+
+    function buildTopRuler(colsN) {
+      const buf = Array(colsN).fill('.');
+      for (let decade = 1; decade <= Math.ceil(colsN / 10); decade++) {
+        const pos = (decade - 1) * 10;
+        if (pos < buf.length) {
+          buf[pos] = String(decade);
+        }
+      }
+      return buf.join('');
+    }
+
+    function shouldSkipTerminalField(row) {
+      if (isFrameOnlyField(row)) return true;
+      if (isHorizontalRuleField(row)) return true;
+      if (isDecorativeField(row)) return true;
+      return false;
+    }
+
+    function isFrameOnlyField(row) {
+      if (row.FormItemType !== 'FixedLiteral') return false;
+      const len = fieldLength(row);
+      const text = sanitizeLiteralText(row.Literal || '');
+      if (text && text !== '-') return false;
+      return len === 0 && (hasAttr(row, 'V') || hasAttr(row, 'U'));
+    }
+
+    function isDecorativeField(row) {
+      if (row.FormItemType !== 'FixedLiteral') return false;
+      const text = sanitizeLiteralText(row.Literal || '');
+      if (text && text !== '-') return false;
+      const len = fieldLength(row);
+      if (len === 0 && (hasAttr(row, 'U') || hasAttr(row, 'V'))) return true;
+      if (len > 0 && hasAttr(row, 'U') && !isHexLiteral(row)) return true;
+      return false;
+    }
+
+    function isHorizontalRuleField(row) {
+      if (row.FormItemType !== 'FixedLiteral') return false;
+      const len = fieldLength(row) || Number(row.Length) || 0;
+      const text = sanitizeLiteralText(row.Literal || '');
+      return len >= 20 && hasAttr(row, 'U') && (!text || text === '-');
+    }
+
+    function formatLabelText(row) {
+      let text = sanitizeLiteralText(row.Literal || '');
+      if (!text || text.startsWith('[JEF HEX]')) return '';
+      if (typeof JefHexDecode !== 'undefined' && typeof JefHexDecode.normalizeJefText === 'function') {
+        text = JefHexDecode.normalizeJefText(text);
+      }
+
+      const len = fieldLength(row) || Number(row.Length) || 0;
+      if (hasAttr(row, 'V') && hasAttr(row, 'U')) {
+        const inner = text;
+        if (len >= inner.length + 2) {
+          return '[' + inner + ']';
+        }
+      }
+
+      return fitToCols(text, len);
+    }
+
+    function renderSvg(parsed, rows) {
+      const charW = 10;
+      const lineH = 22;
+      const left = 26;
+      const top = 38;
+      const width = left + parsed.cols * charW + 30;
+      const height = top + parsed.rows * lineH + 26;
+      const formId = parsed.formId || 'MFG';
+      const lines = [];
+
+      lines.push(`<?xml version="1.0" encoding="UTF-8"?>`);
+      lines.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`);
+      lines.push(`<rect width="100%" height="100%" fill="#050505"/>`);
+      lines.push(`<rect x="8" y="8" width="${width - 16}" height="${height - 16}" fill="#050505" stroke="#30363d" stroke-width="1"/>`);
+
+      for (const row of rows) {
+        const fieldRow = Number(row.Row);
+        const col = Number(row.Col);
+        if (fieldRow < 1 || fieldRow > parsed.rows || col < 1 || col > parsed.cols) continue;
+        const x = left + (col - 1) * charW;
+        const y = top + (fieldRow - 1) * lineH;
+        const text = displayText(row);
+        const len = Math.max(Number(row.Length) || text.length || 1, text.length || 1);
+        const color = fieldColor(row);
+        const underline = shouldUnderline(row);
+        const vertical = hasAttr(row, 'V');
+
+        if (underline || row.FormItemType !== 'FixedLiteral') {
+          lines.push(`<line x1="${x}" y1="${y + 5}" x2="${x + len * charW}" y2="${y + 5}" stroke="#d1d5db" stroke-width="1.4"/>`);
+        }
+        if (vertical) {
+          lines.push(`<line x1="${x + len * charW}" y1="${y - 15}" x2="${x + len * charW}" y2="${y + 6}" stroke="#d1d5db" stroke-width="1"/>`);
+        }
+        if (text) {
+          lines.push(`<text x="${x}" y="${y + 14}" dominant-baseline="text-before-edge" font-family="'MS Gothic', 'MS PGothic', 'Yu Gothic UI', 'Meiryo', Consolas, monospace" font-size="17" font-weight="600" fill="${color}" text-rendering="geometricPrecision">${xml(text)}</text>`);
+        }
+      }
+
+      lines.push(`</svg>`);
+      return lines.join('\n');
+    }
+
+    function renderTextLayout(parsed, rows) {
+      const grid = Array.from({ length: parsed.rows }, () => Array.from({ length: parsed.cols }, () => ' '));
+      for (const row of rows) {
+        const r = Number(row.Row);
+        const c = Number(row.Col);
+        if (r < 1 || r > parsed.rows || c < 1 || c > parsed.cols) continue;
+        const text = displayText(row);
+        for (let i = 0; i < text.length && c - 1 + i < parsed.cols; i++) {
+          grid[r - 1][c - 1 + i] = text[i];
+        }
+      }
+      return grid.map((line, index) => String(index + 1).padStart(2, '0') + '|' + line.join('')).join('\n');
+    }
+
+    function displayText(row) {
+      return formatLabelText(row);
+    }
+
+    function fieldLength(row) {
+      const len = Number(row.Length);
+      return Number.isFinite(len) && len >= 0 ? len : 0;
+    }
+
+    function fieldColor(row) {
+      if (row.FormItemType === 'FixedLiteral' && hasAttr(row, 'H')) return '#ff3030';
+      return '#00ff33';
+    }
+
+    function shouldUnderline(row) {
+      return row.FormItemType !== 'FixedLiteral' || hasAttr(row, 'U') || hasAttr(row, 'W') || hasAttr(row, 'O');
+    }
+
+    function hasAttr(row, flag) {
+      return String(row.Attr || '')
+        .trim()
+        .split(/\s+/)
+        .some((token) => token === flag || (/^[UVHW]+$/i.test(token) && token.includes(flag)));
+    }
+
+    function isHexLiteral(row) {
+      return /^\[JEF HEX\]/.test(String(row.Literal || '')) || /(^|\s)X[0-9A-Fa-f]{4,}/.test(String(row.Attr || ''));
+    }
+
+    function fixedWidthLabel(label, len) {
+      if (len <= 0) return '';
+      if (len <= label.length) return label.slice(0, len);
+      return label + ' '.repeat(len - label.length);
+    }
+
+    function fitToCols(text, len) {
+      const value = String(text || '');
+      if (!Number.isFinite(len) || len <= 0) return '';
+      return value.length > len ? value.slice(0, len) : value;
+    }
+
+    function renderSummary(file, parsed, rows, decoded, decodeSummary) {
+      document.getElementById('fileName').textContent = file.name;
+      document.getElementById('formId').textContent = parsed.formId || '-';
+      document.getElementById('formSize').textContent = `${parsed.rows} x ${parsed.cols}`;
+      document.getElementById('fieldCount').textContent = String(rows.length);
+      document.getElementById('groupCount').textContent = String(parsed.groups.length);
+      document.getElementById('pfKeys').textContent = 'PF keys: ' + (parsed.pfKeys.join(', ') || '-');
+      const bad = decoded?.bad ?? 0;
+      const warn = bad > 0 ? ` (${bad} replacement chars in file)` : '';
+      document.getElementById('encodingInfo').textContent = 'Encoding: ' + (decoded?.encoding || '-') + warn;
+      const parts = Object.entries(decodeSummary || {})
+        .sort((a, b) => a[0].localeCompare(b[0]))
+        .map(([k, v]) => `${k}: ${v}`);
+      document.getElementById('decodeStats').textContent = 'JEF/literal decode: ' + (parts.join(', ') || '-');
+    }
+
+    function renderPreview(html) {
+      const node = document.getElementById('preview');
+      node.classList.remove('note');
+      node.innerHTML = html;
+      attachJapaneseClickHandlers();
+    }
+
+    function renderText(txt) {
+      document.getElementById('textLayout').value = txt;
+    }
+
+    function renderTable(rows) {
+      const headers = ['Seq', 'FieldId', 'Row', 'Col', 'Length', 'MfgType', 'FormItemType', 'Literal', 'Romaji', 'HexRaw', 'DecodeStatus', 'Attr', 'Group'];
+      const html = [
+        '<table><thead><tr>',
+        ...headers.map((h) => `<th>${h}</th>`),
+        '</tr></thead><tbody>',
+        ...rows.map((row) => {
+          const literal = String(row['Literal'] ?? '');
+          const romaji = hasJapanese(literal) ? japaneseToRomaji(literal) : '';
+          const extended = Object.assign({}, row, { Romaji: romaji });
+          return '<tr>' + headers.map((h) => `<td>${htmlEscape(extended[h] ?? '')}</td>`).join('') + '</tr>';
+        }),
+        '</tbody></table>'
+      ].join('');
+      document.getElementById('tableWrap').classList.remove('note');
+      document.getElementById('tableWrap').innerHTML = html;
+    }
+
+    function setDownloads(formId, csv, svg, txt) {
+      revokeUrls();
+      setDownload('downloadCsv', `${formId}.fields.csv`, csv, 'text/csv;charset=utf-8');
+      setDownload('downloadSvg', `${formId}.layout.svg`, svg, 'image/svg+xml;charset=utf-8');
+      setDownload('downloadTxt', `${formId}.layout.txt`, txt, 'text/plain;charset=utf-8');
+    }
+
+    function setDownload(id, fileName, content, type) {
+      const blob = new Blob([content], { type });
+      const url = URL.createObjectURL(blob);
+      state.urls.push(url);
+      const link = document.getElementById(id);
+      link.href = url;
+      link.download = fileName;
+      link.classList.remove('disabled');
+    }
+
+    function revokeUrls() {
+      for (const url of state.urls) URL.revokeObjectURL(url);
+      state.urls = [];
+    }
+
+    function stripExt(fileName) {
+      return fileName.replace(/\.[^.]+$/, '');
+    }
+
+    function xml(value) {
+      return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function htmlEscape(value) {
+      return xml(value);
+    }
+  </script>
+</body>
+</html>

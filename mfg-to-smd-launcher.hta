@@ -1,0 +1,162 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>MFG to SMD Runner</title>
+  <hta:application
+    id="MfgToSmdRunner"
+    applicationname="MFG to SMD Runner"
+    border="thin"
+    caption="yes"
+    maximizebutton="yes"
+    minimizebutton="yes"
+    showintaskbar="yes"
+    singleinstance="yes"
+    sysmenu="yes"
+    windowstate="normal" />
+  <style>
+    body {
+      margin: 20px;
+      font-family: "Segoe UI", Arial, sans-serif;
+      background: #f6f8fa;
+      color: #1f2328;
+    }
+    .card {
+      background: #fff;
+      border: 1px solid #d0d7de;
+      border-radius: 10px;
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+    h1 {
+      margin: 0 0 8px;
+      font-size: 24px;
+    }
+    label {
+      display: block;
+      font-weight: bold;
+      margin: 12px 0 5px;
+    }
+    input {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 8px;
+      border: 1px solid #d0d7de;
+      border-radius: 6px;
+      font-family: Consolas, monospace;
+      font-size: 13px;
+    }
+    textarea {
+      width: 100%;
+      height: 190px;
+      box-sizing: border-box;
+      padding: 8px;
+      border: 1px solid #d0d7de;
+      border-radius: 6px;
+      font-family: Consolas, monospace;
+      font-size: 12px;
+      white-space: pre;
+    }
+    button {
+      border: 0;
+      border-radius: 6px;
+      padding: 9px 14px;
+      margin: 12px 8px 0 0;
+      font-weight: bold;
+      cursor: pointer;
+      color: #fff;
+      background: #0969da;
+    }
+    button.secondary {
+      background: #57606a;
+    }
+    .note {
+      color: #57606a;
+      line-height: 1.45;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>MFG to SMD Runner</h1>
+    <p class="note">Bấm Run để chạy PowerShell tool local. Output sẽ được ghi vào thư mục output bên dưới.</p>
+  </div>
+
+  <div class="card">
+    <label for="mfgPath">MFG path</label>
+    <input id="mfgPath" value="c:\Users\tuyen.vumanh\Downloads\MS001.MFG">
+
+    <label for="outDir">Output directory</label>
+    <input id="outDir" value="e:\COBOL\output\MS001_smd_tool">
+
+    <label for="scriptPath">Tool script</label>
+    <input id="scriptPath" value="e:\COBOL\.cursor\skills\migrate-form-cobol\scripts\mfg-to-smd.ps1">
+
+    <label for="templatePath">Template SMD</label>
+    <input id="templatePath" value="c:\Users\tuyen.vumanh\Downloads\MS001_powerform\TRAVEL_template.smd">
+
+    <button onclick="runTool()">Run Tool</button>
+    <button class="secondary" onclick="openOutput()">Open Output Folder</button>
+    <button class="secondary" onclick="buildCommand()">Preview Command</button>
+  </div>
+
+  <div class="card">
+    <label for="log">Log</label>
+    <textarea id="log" readonly></textarea>
+  </div>
+
+  <script language="javascript">
+    function q(value) {
+      return '"' + String(value).replace(/"/g, '""') + '"';
+    }
+
+    function commandText() {
+      var cmd = 'powershell -NoProfile -ExecutionPolicy Bypass -File ' + q(document.getElementById('scriptPath').value) +
+        ' -MfgPath ' + q(document.getElementById('mfgPath').value) +
+        ' -OutDir ' + q(document.getElementById('outDir').value);
+      var template = document.getElementById('templatePath').value;
+      if (template.replace(/\s/g, '').length > 0) {
+        cmd += ' -TemplateSmd ' + q(template);
+      }
+      return cmd;
+    }
+
+    function buildCommand() {
+      document.getElementById('log').value = commandText();
+    }
+
+    function runTool() {
+      var shell = new ActiveXObject('WScript.Shell');
+      var cmd = commandText();
+      document.getElementById('log').value = 'Running...\r\n' + cmd + '\r\n\r\n';
+      var exec = shell.Exec(cmd);
+      var output = '';
+      while (exec.Status === 0) {
+        if (!exec.StdOut.AtEndOfStream) {
+          output += exec.StdOut.ReadAll();
+          document.getElementById('log').value = output;
+        }
+        if (!exec.StdErr.AtEndOfStream) {
+          output += exec.StdErr.ReadAll();
+          document.getElementById('log').value = output;
+        }
+      }
+      if (!exec.StdOut.AtEndOfStream) {
+        output += exec.StdOut.ReadAll();
+      }
+      if (!exec.StdErr.AtEndOfStream) {
+        output += exec.StdErr.ReadAll();
+      }
+      output += '\r\nExit code: ' + exec.ExitCode;
+      document.getElementById('log').value = output;
+    }
+
+    function openOutput() {
+      var shell = new ActiveXObject('WScript.Shell');
+      shell.Run('explorer.exe ' + q(document.getElementById('outDir').value), 1, false);
+    }
+
+    buildCommand();
+  </script>
+</body>
+</html>
