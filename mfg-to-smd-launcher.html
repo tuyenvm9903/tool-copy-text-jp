@@ -223,6 +223,44 @@
     .jp-report-table tbody tr.jp-click-row:hover {
       background: #e8f4ff;
     }
+    .jp-report-table tbody tr.ascii-row td.jp-col {
+      color: #0550ae;
+      font-weight: 600;
+    }
+    .jp-report-table td.color-col {
+      font-weight: 600;
+      text-align: center;
+      cursor: pointer;
+    }
+    .jp-report-table td.color-col.color-h { color: #c00; }
+    .jp-report-table td.color-col.color-r { color: #c00; }
+    .jp-report-table td.color-col.color-w { color: #666; }
+    .jp-report-table td.color-col.color-c { color: #087; }
+    .jp-report-table td.color-col.color-y { color: #a60; }
+    .jp-report-table td.color-col.color-m { color: #90c; }
+    .jp-report-table td.color-col.color-b { color: #06c; }
+    .input-report-table tbody tr.input-click-row {
+      cursor: pointer;
+    }
+    .input-report-table tbody tr.input-click-row:hover {
+      background: #e8f4fc;
+    }
+    .input-report-table td.len-col {
+      font-weight: 700;
+      color: #0550ae;
+      text-align: center;
+    }
+    .input-report-table td.form-menu-col {
+      color: #087;
+      font-weight: 600;
+    }
+    .hotkey-col {
+      font-weight: 700;
+      color: #8250df;
+      white-space: nowrap;
+      font-family: Consolas, monospace;
+      font-size: 12px;
+    }
     .jp-toast {
       position: fixed;
       right: 16px;
@@ -471,7 +509,7 @@
         </div>
         <div id="excelDropPanel" class="drop" style="border-radius:10px;padding:24px 16px;cursor:pointer;" onclick="if(event.target.tagName!=='INPUT')document.getElementById('excelInput').click()">
           <strong>② Kéo thả file Excel (.xlsx)</strong>
-          <div class="note" id="excelSummary">File phân tích MFG — gen ra bảng Row / Col / 日本語 / Romaji</div>
+          <div class="note" id="excelSummary">Excel MFG — Text Report (F8) + Input Report (Row/Col/Length/PIC)</div>
           <input id="excelInput" type="file" accept=".xlsx,.XLSX,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
         </div>
       </div>
@@ -511,11 +549,26 @@
     </div>
 
     <div class="card" id="jpReportCard" style="display:none">
-      <h2>Japanese Text Report — dễ nhìn, dễ viết</h2>
-      <p class="note"><strong>① Click copy</strong> → <strong>② chạy bat</strong> → <strong>③ FORM:</strong> 項目→固定リテラル, click Row/Col → <strong>F6/F8</strong>. <em>Phải bật chế độ 固定リテラル trước.</em></p>
+      <h2>Text Report — Japanese + PF / A B C D</h2>
+      <p class="note">Click = copy → xem cột <strong>Phím tắt</strong>. Bat: <code>form-jp-inject-watch.bat</code>.</p>
       <a id="downloadJpReport" class="button" download>Download .txt</a>
       <a id="downloadJpCsv" class="button" download style="margin-left:8px">Download .csv (Excel)</a>
       <div id="jpReportTable" class="table-wrap" style="margin-top:12px"></div>
+    </div>
+
+    <div class="card" id="inputReportCard" style="display:none">
+      <h2>Input Report — Row / Col / Độ dài (PIC)</h2>
+      <p class="note"><strong>Ô nhập</strong> — click dòng → <strong>Shift+N/A/S/J/M</strong> (項目 menu) → click vị trí → <strong>F2</strong>. Gạch chân: <strong>Underline Report</strong> → Shift+F → F8.</p>
+      <a id="downloadInputReport" class="button" download>Download .txt</a>
+      <a id="downloadInputCsv" class="button" download style="margin-left:8px">Download .csv (Excel)</a>
+      <div id="inputReportTable" class="table-wrap" style="margin-top:12px"></div>
+    </div>
+
+    <div class="card" id="ulReportCard" style="display:none">
+      <h2>Underline Report — Gạch chân (attr U)</h2>
+      <p class="note"><strong>Click dòng</strong> → <strong>Shift+F</strong> (固定リテラル) → click Row/Col → <strong>F8</strong> gõ <code>-----</code>.</p>
+      <a id="downloadUlReport" class="button" download>Download .txt</a>
+      <div id="ulReportTable" class="table-wrap" style="margin-top:12px"></div>
     </div>
 
     <!-- hidden elements kept for JS compatibility -->
@@ -523,7 +576,7 @@
       <div id="seedDropPanel"></div>
       <input id="seedSmdInput" type="file">
       <div id="seedSmdSummary"></div>
-      <div id="excelDropPanel"></div>
+      <div id="excelDropPanelLegacy"></div>
       <div id="patchTargets"></div>
       <input id="patchConsent" type="checkbox">
       <button id="downloadPatchedSmd"></button>
@@ -564,37 +617,236 @@
       jpToastTimer = setTimeout(() => node.classList.remove('show'), 5000);
     }
 
+    const CLIPBOARD_COLOR_PREFIX = 'FORM_COLOR>>>';
+
+    const COLOR_LABELS = {
+      H: '赤/強調', R: '赤', W: '白', C: 'シアン', Y: '黄', M: 'マゼンタ', B: '点滅', N: '標準'
+    };
+
+    const CLIPBOARD_FIELD_PREFIX = 'FORM_FIELD>>>';
+
+    const FORM_ITEM_MENU = {
+      NumericInputOutput: '数字(N)',
+      AlphaInputOutput: '英数字(A)',
+      Output: '英数字(A)',
+      SignedNumeric: '数字(N)',
+      Japanese: '日本語(J)',
+      Mixed: '混在(M)',
+      FixedLiteral: '固定リテラル(F)'
+    };
+
+    const TEXT_HOTKEY = 'F8';
+    const COLOR_HOTKEY = 'F7';
+    const LENGTH_HOTKEY = 'F2';
+    const LITERAL_HOTKEY = 'Shift+F';
+    const UNDERLINE_HOTKEY = `${LITERAL_HOTKEY} → ${TEXT_HOTKEY}`;
+
+    const FIELD_HOTKEYS = {
+      NumericInputOutput: { menu: 'Shift+N', len: LENGTH_HOTKEY, formMenu: '数字(N)' },
+      SignedNumeric: { menu: 'Shift+S', len: LENGTH_HOTKEY, formMenu: '数字(N)' },
+      AlphaInputOutput: { menu: 'Shift+A', len: LENGTH_HOTKEY, formMenu: '英数字(A)' },
+      Output: { menu: 'Shift+A', len: LENGTH_HOTKEY, formMenu: '英数字(A)' },
+      Japanese: { menu: 'Shift+J', len: LENGTH_HOTKEY, formMenu: '日本語(J)' },
+      Mixed: { menu: 'Shift+M', len: LENGTH_HOTKEY, formMenu: '混在(M)' }
+    };
+
+    function resolveFieldHotkey(row) {
+      const pic = String(row.PicClause || inferPicClause(row)).toUpperCase();
+      if (/PIC\s+S/.test(pic)) return FIELD_HOTKEYS.SignedNumeric;
+      if (/PIC\s+9/.test(pic) || row.FormItemType === 'NumericInputOutput') return FIELD_HOTKEYS.NumericInputOutput;
+      if (/PIC\s+X/.test(pic) || row.FormItemType === 'AlphaInputOutput') return FIELD_HOTKEYS.AlphaInputOutput;
+      if (row.FormItemType === 'Output') return FIELD_HOTKEYS.Output;
+      return FIELD_HOTKEYS[row.FormItemType] || FIELD_HOTKEYS.AlphaInputOutput;
+    }
+
+    function hotkeyLabelForField(row) {
+      const h = resolveFieldHotkey(row);
+      return `${h.menu} → ${h.len}`;
+    }
+
+    function formMenuLabelForRow(row) {
+      return resolveFieldHotkey(row).formMenu;
+    }
+
+    function hotkeyLabelForFieldType(formItemType) {
+      const h = FIELD_HOTKEYS[formItemType];
+      if (!h) return '—';
+      return `${h.menu} → ${h.len}`;
+    }
+
+    function hotkeyLabelForTextRow(color) {
+      const base = `${LITERAL_HOTKEY} → ${TEXT_HOTKEY}`;
+      return color ? `${base} · ${COLOR_HOTKEY}` : base;
+    }
+
+    function hotkeyDetailForField(row) {
+      const h = resolveFieldHotkey(row);
+      return `${h.menu} (${h.formMenu}) → click vị trí → ${h.len}`;
+    }
+
+    function displayColorCode(row) {
+      if (hasAttr(row, 'H')) return 'H';
+      for (const c of ['R', 'W', 'C', 'Y', 'M', 'B']) {
+        if (hasAttr(row, c)) return c;
+      }
+      return '';
+    }
+
+    function buildExcelAttrParts(sourceRow, idx) {
+      const parts = [];
+      const push = (v) => { if (v) parts.push(v); };
+      push(String(sourceRow[idx('attr_line_h')] || '').trim());
+      push(String(sourceRow[idx('attr_line_v')] || '').trim());
+      const intensity = String(sourceRow[idx('attr_intensity')] || '').trim();
+      const color = String(sourceRow[idx('attr_color')] || '').trim();
+      const blink = String(sourceRow[idx('attr_blink')] || '').trim();
+      const reverse = String(sourceRow[idx('attr_reverse')] || '').trim();
+      if (intensity === 'H') push('H');
+      else if (color) push(color);
+      if (blink) push('B');
+      if (reverse) push('R');
+      return parts;
+    }
+
+    function copyColorForForm(code, label) {
+      const c = String(code || '').trim().toUpperCase();
+      if (!c) return;
+      const payload = CLIPBOARD_COLOR_PREFIX + c;
+      const done = () => {
+        const where = label ? htmlEscape(label) + ' — ' : '';
+        showJpToast(
+          where + 'Màu: <strong>' + htmlEscape(c) + '</strong> (' + htmlEscape(COLOR_LABELS[c] || c) + ')<br>'
+          + 'FORM: chọn item → nhấn <strong>F7</strong> (hoặc Ctrl+Alt+K).'
+        );
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(payload).then(done).catch(() => fallbackCopy(payload, done));
+      } else {
+        fallbackCopy(payload, done);
+      }
+    }
+
+    function displayFieldLength(row) {
+      const raw = String(row.Length ?? '').trim();
+      if (raw === 'EP') return 'EP';
+      const n = fieldLength(row);
+      return n > 0 ? String(n) : (raw || '—');
+    }
+
+    function inferPicClause(row) {
+      if (row.PicClause) return row.PicClause;
+      const len = fieldLength(row);
+      if (row.FormItemType === 'NumericInputOutput') {
+        return len === 1 ? 'PIC 9' : (len > 0 ? `PIC 9(${len})` : '');
+      }
+      if (row.FormItemType === 'AlphaInputOutput' || row.FormItemType === 'Output') {
+        return len === 1 ? 'PIC X' : (len > 0 ? `PIC X(${len})` : '');
+      }
+      return '';
+    }
+
+    function isUnderlineOnlyField(row) {
+      if (row.FormItemType !== 'FixedLiteral') return false;
+      const text = plainLabelText(row);
+      if (text && text !== '-') return false;
+      const len = fieldLength(row) || Number(row.Length) || 0;
+      return len > 0 && hasAttr(row, 'U');
+    }
+
+    function buildUnderlineFill(row) {
+      const len = fieldLength(row) || Number(row.Length) || 0;
+      return '-'.repeat(Math.max(1, len));
+    }
+
+    function copyUnderlineForForm(row, label) {
+      const fill = buildUnderlineFill(row);
+      const done = () => {
+        const where = label ? htmlEscape(label) + ' — ' : '';
+        showJpToast(
+          where + 'Gạch chân: <strong>' + htmlEscape(fill) + '</strong><br>'
+          + '<strong>' + htmlEscape(LITERAL_HOTKEY) + '</strong> (固定リテラル) → click Row ' + htmlEscape(row.Row) + ' Col ' + htmlEscape(row.Col)
+          + ' → <strong>' + htmlEscape(TEXT_HOTKEY) + '</strong>.'
+        );
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(fill).then(done).catch(() => fallbackCopy(fill, done));
+      } else {
+        fallbackCopy(fill, done);
+      }
+    }
+
+    function isReportableInputField(row) {
+      const t = row.FormItemType;
+      if (!['NumericInputOutput', 'AlphaInputOutput', 'Output'].includes(t)) return false;
+      const raw = String(row.Length ?? '').trim();
+      if (raw === 'EP') return true;
+      return fieldLength(row) > 0;
+    }
+
+    function buildFieldClipboardPayload(row) {
+      const len = displayFieldLength(row);
+      const menu = formMenuLabelForRow(row);
+      return CLIPBOARD_FIELD_PREFIX + [
+        row.FieldId,
+        row.MfgType || '',
+        row.Row,
+        row.Col,
+        len,
+        row.FormItemType,
+        menu
+      ].join('|');
+    }
+
+    function copyInputFieldForForm(row, label) {
+      const payload = buildFieldClipboardPayload(row);
+      const hk = hotkeyLabelForField(row);
+      const len = displayFieldLength(row);
+      const done = () => {
+        const where = label ? htmlEscape(label) + ' — ' : '';
+        showJpToast(
+          where
+          + '<strong>Row ' + htmlEscape(row.Row) + ' · Col ' + htmlEscape(row.Col) + ' · Len ' + htmlEscape(len) + '</strong><br>'
+          + 'Nhấn <strong>' + htmlEscape(hk) + '</strong> → click vị trí trên lưới FORM.'
+        );
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(payload).then(done).catch(() => fallbackCopy(payload, done));
+      } else {
+        fallbackCopy(payload, done);
+      }
+    }
+
     function copyJapaneseForForm(text, label) {
       const jp = String(text || '').trim();
       if (!jp) return;
       const done = () => {
         const where = label ? htmlEscape(label) + ' — ' : '';
         showJpToast(
-          where + 'Đã copy: <strong>' + htmlEscape(jp) + '</strong><br>'
-          + 'Chạy bat → FORM: 項目→固定リテラル → click vị trí → <strong>F6/F8</strong>.'
+          where + 'Text: <strong>' + htmlEscape(jp) + '</strong><br>'
+          + 'Nhấn <strong>' + htmlEscape(TEXT_HOTKEY) + '</strong> gõ text. Màu: Shift+click Màu → <strong>' + htmlEscape(COLOR_HOTKEY) + '</strong>.'
         );
       };
       if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(jp).then(done).catch(fallbackCopy);
+        navigator.clipboard.writeText(jp).then(done).catch(() => fallbackCopy(jp, done));
       } else {
-        fallbackCopy();
+        fallbackCopy(jp, done);
       }
+    }
 
-      function fallbackCopy() {
-        const ta = document.createElement('textarea');
-        ta.value = jp;
-        ta.style.position = 'fixed';
-        ta.style.left = '-9999px';
-        document.body.appendChild(ta);
-        ta.select();
-        try {
-          document.execCommand('copy');
-          done();
-        } catch (_err) {
-          showJpToast('Không copy được — hãy chọn chữ Nhật thủ công.');
-        }
-        document.body.removeChild(ta);
+    function fallbackCopy(payload, done) {
+      const ta = document.createElement('textarea');
+      ta.value = payload;
+      ta.style.position = 'fixed';
+      ta.style.left = '-9999px';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        done();
+      } catch (_err) {
+        showJpToast('Không copy được.');
       }
+      document.body.removeChild(ta);
     }
 
     function attachJapaneseClickHandlers() {
@@ -612,9 +864,51 @@
       if (jpTable && !jpTable.dataset.jpBound) {
         jpTable.dataset.jpBound = '1';
         jpTable.addEventListener('click', (ev) => {
+          const colorCell = ev.target.closest('td.color-col[data-color]');
+          if (colorCell && ev.shiftKey) {
+            copyColorForForm(colorCell.dataset.color, colorCell.dataset.colorLabel || '');
+            return;
+          }
           const tr = ev.target.closest('tr.jp-click-row');
           if (!tr || !tr.dataset.jpText) return;
+          if (ev.shiftKey && tr.dataset.color) {
+            copyColorForForm(tr.dataset.color, tr.dataset.jpLabel || '');
+            return;
+          }
           copyJapaneseForForm(tr.dataset.jpText, tr.dataset.jpLabel || '');
+        });
+      }
+
+      const inputTable = document.getElementById('inputReportTable');
+      if (inputTable && !inputTable.dataset.inputBound) {
+        inputTable.dataset.inputBound = '1';
+        inputTable.addEventListener('click', (ev) => {
+          const tr = ev.target.closest('tr.input-click-row');
+          if (!tr || !tr.dataset.fieldPayload) return;
+          const parts = tr.dataset.fieldPayload.split('|');
+          copyInputFieldForForm({
+            FieldId: parts[0] || '',
+            MfgType: parts[1] || '',
+            Row: parts[2] || '',
+            Col: parts[3] || '',
+            Length: parts[4] || '',
+            FormItemType: parts[5] || ''
+          }, tr.dataset.fieldLabel || '');
+        });
+      }
+
+      const ulTable = document.getElementById('ulReportTable');
+      if (ulTable && !ulTable.dataset.ulBound) {
+        ulTable.dataset.ulBound = '1';
+        ulTable.addEventListener('click', (ev) => {
+          const tr = ev.target.closest('tr.ul-click-row');
+          if (!tr || !tr.dataset.ulText) return;
+          copyUnderlineForForm({
+            FieldId: tr.dataset.fieldId || '',
+            Row: tr.dataset.ulRow || '',
+            Col: tr.dataset.ulCol || '',
+            Length: tr.dataset.ulLen || ''
+          }, tr.dataset.ulLabel || '');
         });
       }
     }
@@ -765,6 +1059,39 @@
       '為替': 'かわせ',
       'レート': 'れーと',
       'ダイヤ表': 'だいやひょう',
+      'メッセージ': 'めっせーじ',
+      '生産': 'せいさん',
+      '生産改修': 'せいさんかいしゅう',
+      '写真': 'しゃしん',
+      '依頼': 'いらい',
+      '依頼結果': 'いらいけっか',
+      '結果': 'けっか',
+      '両': 'りょう',
+      '両面': 'りょうめん',
+      '両側': 'りょうがわ',
+      '改造': 'かいぞう',
+      '改修': 'かいしゅう',
+      '改木': 'かいぼく',
+      '木材': 'もくざい',
+      '治具': 'じぐ',
+      '治療': 'ちりょう',
+      '試験': 'しけん',
+      '試作': 'しさく',
+      '試運転': 'しうんてん',
+      '償却': 'しょうきゃく',
+      '手押': 'ておし',
+      '手押し': 'ておし',
+      '手配': 'てはい',
+      '事業': 'じぎょう',
+      '事情': 'じじょう',
+      '仕事': 'しごと',
+      '積送': 'せきそう',
+      '選択へ': 'せんたくへ',
+      '前へ': 'まえへ',
+      '後へ': 'あとへ',
+      '休日': 'きゅうじつ',
+      '発行': 'はっこう',
+      'シート': 'しーと',
     };
 
     const KANJI_MAP = {
@@ -858,7 +1185,12 @@
       '次': 'じ', '税': 'ぜい', '抜': 'ぬ', '費': 'ひ',
       '通': 'つう', '為': 'ため', '替': 'かえ', '材': 'ざい',
       '寸': 'すん', '法': 'ほう', '量': 'りょう', '単': 'たん',
-      '区': 'く', '分': 'ぶん', '別': 'べつ', '別': 'べつ',
+      '区': 'く', '分': 'ぶん', '別': 'べつ',
+      '事': 'じ', '両': 'りょう', '生': 'せい', '産': 'さん',
+      '改': 'かい', '木': 'き', '治': 'ち', '試': 'し',
+      '償': 'しょう', '写': 'しゃ', '真': 'しん', '手': 'て',
+      '押': 'お', '依': 'い', '頼': 'らい', '結': 'けつ', '果': 'か',
+      '積': 'せき', '像': 'ぞう',
       '＆': '&', '№': 'No.',
     };
 
@@ -915,7 +1247,7 @@
     }
 
     function hasJapanese(text) {
-      return /[\u3040-\u9FFF\uFF01-\uFF60\u3000]/.test(String(text || ''));
+      return /[\u3040-\u9FFF\uFF01-\uFFEF\u3000]/.test(String(text || ''));
     }
 
     // Built-in kana → romaji (no CDN needed)
@@ -1061,21 +1393,25 @@
       }
     });
 
+    function resetFileInput(input) {
+      if (input) input.value = '';
+    }
+
     fileInput.addEventListener('change', () => {
       if (fileInput.files.length > 0) {
-        handleFile(fileInput.files[0]);
+        handleFile(fileInput.files[0]).finally(() => resetFileInput(fileInput));
       }
     });
 
     seedSmdInput.addEventListener('change', () => {
       if (seedSmdInput.files.length > 0) {
-        handleSeedSmdFile(seedSmdInput.files[0]);
+        handleSeedSmdFile(seedSmdInput.files[0]).finally(() => resetFileInput(seedSmdInput));
       }
     });
 
     excelInput.addEventListener('change', () => {
       if (excelInput.files.length > 0) {
-        handleExcelAnalysisFile(excelInput.files[0]);
+        handleExcelAnalysisFile(excelInput.files[0]).finally(() => resetFileInput(excelInput));
       }
     });
 
@@ -1129,6 +1465,98 @@
       handleFile(file);
     }
 
+    function parseExcelWorkbookMeta(workbook) {
+      const meta = { formId: '', rows: 23, cols: 80, pfKeys: [] };
+      const infoSheet = workbook.Sheets['Screen Information'];
+      if (infoSheet) {
+        const matrix = XLSX.utils.sheet_to_json(infoSheet, { header: 1, defval: '' });
+        for (const row of matrix) {
+          const prop = String(row[0] || '').trim();
+          const val = String(row[1] || '').trim();
+          if (prop === 'Screen ID' && val) meta.formId = val;
+          if (prop === 'Lines' && val) meta.rows = Number(val) || meta.rows;
+          if (/^Colou?mns$/i.test(prop) && val) meta.cols = Number(val) || meta.cols;
+        }
+      }
+      const fkSheet = workbook.Sheets['Function Keys'];
+      if (fkSheet) {
+        const matrix = XLSX.utils.sheet_to_json(fkSheet, { header: 1, defval: '' });
+        const header = (matrix[0] || []).map((cell) => String(cell).trim().toLowerCase());
+        const keyIdx = header.indexOf('key_no');
+        if (keyIdx >= 0) {
+          for (const row of matrix.slice(1)) {
+            const keyNo = Number(row[keyIdx]);
+            if (Number.isFinite(keyNo) && keyNo > 0) meta.pfKeys.push('PF' + keyNo);
+          }
+        }
+      }
+      meta.pfKeys = [...new Set(meta.pfKeys)].sort((a, b) => Number(a.replace('PF', '')) - Number(b.replace('PF', '')));
+      return meta;
+    }
+
+    function buildParsedFromExcelRows(rows, fileName, meta) {
+      let maxRow = 1;
+      let maxCol = 80;
+      for (const row of rows) {
+        const r = Number(row.Row) || 0;
+        const c = Number(row.Col) || 0;
+        const len = fieldLength(row) || Number(row.Length) || 0;
+        if (r > maxRow) maxRow = r;
+        const endCol = c + Math.max(len, 1);
+        if (endCol > maxCol) maxCol = endCol;
+      }
+      const base = stripExt(fileName);
+      return {
+        sourceName: fileName,
+        formId: meta?.formId || base.replace(/\.analysis$/i, '').replace(/_MFG_Analysis$/i, '') || 'excel-import',
+        rows: meta?.rows || Math.max(maxRow, 1),
+        cols: meta?.cols || Math.max(maxCol, 80),
+        pfKeys: meta?.pfKeys || [],
+        fields: [],
+        groups: []
+      };
+    }
+
+    function isReportableFixedLiteral(row) {
+      if (row.FormItemType !== 'FixedLiteral') return false;
+      const text = plainLabelText(row);
+      return Boolean(text && text !== '-' && !text.startsWith('[JEF HEX]'));
+    }
+
+    function buildReportGuide(row) {
+      const text = plainLabelText(row);
+      if (hasJapanese(text)) return buildJpGuide(text);
+      return {
+        japanese: text,
+        reading: 'ASCII / PF label',
+        romaji: text,
+        incomplete: false,
+        ascii: true
+      };
+    }
+
+    function renderAllOutputs(file, parsed, rows, decoded) {
+      state.currentParsed = parsed;
+      state.currentRows = rows;
+      state.patchTargets = buildPatchTargetsFromRows(rows);
+      const decodeSummary = summarizeDecode(rows);
+      const csv = toCsv(rows);
+      const terminalHtml = renderTerminalHtml(parsed, rows);
+      const svg = renderSvg(parsed, rows);
+      const txt = renderTextLayout(parsed, rows);
+
+      renderSummary(file, parsed, rows, decoded, decodeSummary);
+      renderPreview(terminalHtml);
+      renderText(txt);
+      renderTable(rows);
+      renderJpReport(rows);
+      renderInputReport(rows);
+      renderUnderlineReport(rows);
+      renderPatchTargets();
+      updatePatchGate();
+      setDownloads(parsed.formId || stripExt(file.name), csv, svg, txt);
+    }
+
     async function handleFile(file) {
       try {
         const bytes = await file.arrayBuffer();
@@ -1137,23 +1565,7 @@
         const parsed = parseMfg(text, file.name);
         const rows = buildFieldRows(parsed);
         applyKnownLabelMap(parsed, rows);
-        state.currentParsed = parsed;
-        state.currentRows = rows;
-        state.patchTargets = buildPatchTargetsFromRows(rows);
-        const decodeSummary = summarizeDecode(rows);
-        const csv = toCsv(rows);
-        const terminalHtml = renderTerminalHtml(parsed, rows);
-        const svg = renderSvg(parsed, rows);
-        const txt = renderTextLayout(parsed, rows);
-
-        renderSummary(file, parsed, rows, decoded, decodeSummary);
-        renderPreview(terminalHtml);
-        renderText(txt);
-        renderTable(rows);
-        renderJpReport(rows);
-        renderPatchTargets();
-        updatePatchGate();
-        setDownloads(parsed.formId || stripExt(file.name), csv, svg, txt);
+        renderAllOutputs(file, parsed, rows, decoded);
       } catch (err) {
         console.error(err);
         renderSummary(file, { formId: '-', rows: 0, cols: 0, groups: [], pfKeys: [] }, [], null, {});
@@ -1238,34 +1650,75 @@
         return;
       }
 
-      const bytes = await file.arrayBuffer();
-      const workbook = XLSX.read(bytes, { type: 'array' });
-      const sheetName = workbook.SheetNames.find((name) => /field/i.test(name)) || workbook.SheetNames[0];
-      const sheet = workbook.Sheets[sheetName];
+      try {
+        const bytes = await file.arrayBuffer();
+        const workbook = XLSX.read(bytes, { type: 'array' });
+        const sheetName = workbook.SheetNames.find((name) => /field/i.test(name)) || workbook.SheetNames[0];
+        const sheet = workbook.Sheets[sheetName];
+        const matrix = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+        let rows = buildRowsFromExcelMatrix(matrix);
+        rows = attachExcelGroups(workbook, rows);
+        if (!rows.length) {
+          document.getElementById('excelSummary').textContent = 'Không đọc được dòng nào — kiểm tra sheet "Field Definitions" có header "Field Name".';
+          return;
+        }
+
+        const meta = parseExcelWorkbookMeta(workbook);
+        const parsed = buildParsedFromExcelRows(rows, file.name, meta);
+        const decoded = { encoding: 'excel', text: '', bad: 0 };
+        renderAllOutputs(file, parsed, rows, decoded);
+
+        document.getElementById('excelSummary').innerHTML = [
+          '<dl class="smd-summary">',
+          `<dt>Workbook</dt><dd>${htmlEscape(file.name)}</dd>`,
+          `<dt>Sheet</dt><dd>${htmlEscape(sheetName)}</dd>`,
+          `<dt>Fields</dt><dd>${rows.length}</dd>`,
+          `<dt>Size</dt><dd>${parsed.rows} x ${parsed.cols}</dd>`,
+          `<dt>Text targets</dt><dd>${state.patchTargets.length}</dd>`,
+          `<dt>Updated</dt><dd>${new Date().toLocaleTimeString()}</dd>`,
+          '</dl>'
+        ].join('');
+      } catch (err) {
+        console.error(err);
+        document.getElementById('excelSummary').textContent = 'Lỗi đọc Excel: ' + (err && err.message ? err.message : String(err));
+      }
+    }
+
+    function resolveExcelLiteral(literalRaw, decoded) {
+      const raw = String(literalRaw || '').trim();
+      const dec = String(decoded || '').trim();
+      if (!raw) {
+        return { text: dec, hex: '', status: dec ? 'excel-decoded' : 'empty' };
+      }
+      const isHex = /^[0-9A-Fa-f]+$/.test(raw) && raw.length >= 4 && raw.length % 2 === 0;
+      if (isHex) {
+        const info = JefHexDecode.decodeJefHex(raw);
+        return {
+          text: info.text || dec,
+          hex: raw,
+          status: info.text ? info.status : (dec ? 'excel-decoded' : info.status)
+        };
+      }
+      return { text: dec || raw, hex: raw, status: 'excel-plain' };
+    }
+
+    function attachExcelGroups(workbook, rows) {
+      const sheet = workbook.Sheets.Groups;
+      if (!sheet) return rows;
       const matrix = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
-      const rows = buildRowsFromExcelMatrix(matrix);
-      state.currentParsed = {
-        sourceName: file.name,
-        formId: 'CP050',
-        rows: 23,
-        cols: 80,
-        pfKeys: [],
-        fields: [],
-        groups: []
-      };
-      state.currentRows = rows;
-      state.patchTargets = buildPatchTargetsFromRows(rows);
-      document.getElementById('excelSummary').innerHTML = [
-        '<dl class="smd-summary">',
-        `<dt>Workbook</dt><dd>${htmlEscape(file.name)}</dd>`,
-        `<dt>Sheet</dt><dd>${htmlEscape(sheetName)}</dd>`,
-        `<dt>Rows read</dt><dd>${rows.length}</dd>`,
-        `<dt>Text targets</dt><dd>${state.patchTargets.length}</dd>`,
-        '</dl>'
-      ].join('');
-      renderJpReport(state.currentRows);
-      renderPatchTargets();
-      updatePatchGate();
+      const header = (matrix[0] || []).map((cell) => String(cell).trim().toLowerCase());
+      const groupIdx = header.indexOf('group_name');
+      const itemIdx = header.indexOf('item_name');
+      if (groupIdx < 0 || itemIdx < 0) return rows;
+      const groupByField = new Map();
+      for (const line of matrix.slice(1)) {
+        const fieldId = String(line[itemIdx] || '').trim();
+        const group = String(line[groupIdx] || '').trim();
+        if (fieldId && group) groupByField.set(fieldId, group);
+      }
+      return rows.map((row) => Object.assign({}, row, {
+        Group: groupByField.get(row.FieldId) || row.Group || ''
+      }));
     }
 
     function buildRowsFromExcelMatrix(matrix) {
@@ -1275,13 +1728,16 @@
       const idx = (name) => headers.findIndex((header) => header.toLowerCase() === name.toLowerCase());
       const fieldIdx = idx('Field Name');
       const rowIdx = idx('Row');
-      const colIdx = idx('Column');
+      const colIdx = idx('Column') >= 0 ? idx('Column') : idx('Col');
       const lenIdx = idx('Length');
       const typeIdx = idx('Type');
       const lineHIdx = idx('attr_line_h');
       const lineVIdx = idx('attr_line_v');
       const rawIdx = idx('literal_raw');
       const decodedIdx = idx('literal_decoded');
+      const groupIdx = idx('Group');
+      const picIdx = idx('PIC Clause');
+      const cobolIdx = idx('COBOL Name');
 
       const rows = [];
       for (const sourceRow of matrix.slice(headerIndex + 1)) {
@@ -1290,14 +1746,12 @@
         const mfgType = String(sourceRow[typeIdx] || '').trim();
         const literalRaw = String(sourceRow[rawIdx] || '').trim();
         const decoded = String(sourceRow[decodedIdx] || '').trim();
-        const attr = [
-          String(sourceRow[lineHIdx] || '').trim(),
-          String(sourceRow[lineVIdx] || '').trim(),
-          literalRaw ? 'X' + literalRaw : ''
-        ].filter(Boolean).join(' ');
-        const literalInfo = literalRaw
-          ? JefHexDecode.decodeJefHex(literalRaw)
-          : { text: decoded, hex: '', status: decoded ? 'excel-decoded' : 'empty' };
+        const attrParts = buildExcelAttrParts(sourceRow, idx);
+        if (literalRaw && /^[0-9A-Fa-f]+$/.test(literalRaw)) {
+          attrParts.push('X' + literalRaw);
+        }
+        const attr = attrParts.filter(Boolean).join(' ');
+        const literalInfo = resolveExcelLiteral(literalRaw, decoded);
 
         rows.push({
           Seq: rows.length + 1,
@@ -1307,11 +1761,13 @@
           Length: Number(sourceRow[lenIdx]),
           MfgType: mfgType,
           FormItemType: mapFormType(mfgType),
-          Literal: literalInfo.text || decoded,
-          HexRaw: literalRaw,
+          Literal: literalInfo.text || decoded || literalRaw,
+          HexRaw: literalInfo.hex || literalRaw,
           DecodeStatus: literalInfo.status || 'excel',
           Attr: attr,
-          Group: '',
+          Group: groupIdx >= 0 ? String(sourceRow[groupIdx] || '').trim() : '',
+          PicClause: picIdx >= 0 ? String(sourceRow[picIdx] || '').trim() : '',
+          CobolName: cobolIdx >= 0 ? String(sourceRow[cobolIdx] || '').trim() : '',
           ManualReview: '',
           RawLine: ''
         });
@@ -1323,7 +1779,7 @@
       const targets = [];
       for (const row of rows) {
         if (row.FormItemType !== 'FixedLiteral') continue;
-        const text = formatLabelText(row);
+        const text = plainLabelText(row);
         if (!text || text === '-' || text.startsWith('[JEF HEX]')) continue;
         targets.push({
           fieldId: row.FieldId,
@@ -1345,37 +1801,48 @@
     }
 
     function renderJpReport(rows) {
-      const jpRows = rows.filter((row) => hasJapanese(String(row.Literal || '')));
+      const reportRows = rows
+        .filter(isReportableFixedLiteral)
+        .sort((a, b) => Number(a.Row) - Number(b.Row) || Number(a.Col) - Number(b.Col));
       const card = document.getElementById('jpReportCard');
       const tableDiv = document.getElementById('jpReportTable');
 
-      if (!jpRows.length) {
+      if (!reportRows.length) {
         card.style.display = 'none';
         return;
       }
       card.style.display = '';
       UNKNOWN_KANJI.clear();
 
-      // Build display table
-      const cols = ['Row', 'Col', 'Chữ Nhật', 'Cách đọc Hiragana/Katakana', 'Romaji / cách gõ'];
-      const dataRows = jpRows.map((row) => {
-        const guide = buildJpGuide(row.Literal);
+      const cols = ['FieldId', 'Row', 'Col', 'Group', 'Màu', 'Phím tắt', 'Text', 'Cách đọc Hiragana/Katakana', 'Romaji / cách gõ'];
+      const dataRows = reportRows.map((row) => {
+        const guide = buildReportGuide(row);
+        const color = displayColorCode(row);
         return {
+          FieldId: row.FieldId,
           Row: row.Row,
           Col: row.Col,
-          'Chữ Nhật': guide.japanese,
+          Group: row.Group || '',
+          'Màu': color,
+          'Phím tắt': hotkeyLabelForTextRow(color),
+          Text: guide.japanese,
           'Cách đọc Hiragana/Katakana': guide.reading,
           'Romaji / cách gõ': guide.romaji,
-          incomplete: guide.incomplete
+          incomplete: guide.incomplete,
+          ascii: guide.ascii
         };
       });
       const incompleteCount = dataRows.filter((r) => r.incomplete).length;
 
       const html = [
         '<table class="jp-report-table"><thead><tr>',
+        '<th class="pos-col">FieldId</th>',
         '<th class="pos-col">Row</th>',
         '<th class="pos-col">Col</th>',
-        '<th class="jp-col">Chữ Nhật</th>',
+        '<th class="pos-col">Group</th>',
+        '<th class="pos-col" title="Shift+click → F7 đổi màu">Màu</th>',
+        '<th class="pos-col">Phím tắt</th>',
+        '<th class="jp-col">Text</th>',
         '<th class="kana-col">Cách đọc Hiragana/Katakana</th>',
         '<th class="romaji-col">Romaji / cách gõ</th>',
         '</tr></thead><tbody>',
@@ -1384,15 +1851,24 @@
           const romaji = r['Romaji / cách gõ'];
           const rowClass = r.incomplete ? ' class="jp-incomplete"' : '';
           const readingHtml = htmlEscape(reading).replace(/\[([一-龯])\]/g, '<span class="missing-mark">[$1]</span>');
-          const label = `Row ${r.Row} Col ${r.Col}`;
-          const jpText = r['Chữ Nhật'];
-          return '<tr class="jp-click-row"' + rowClass
+          const label = `Row ${r.Row} Col ${r.Col} · ${r.FieldId || ''}`;
+          const jpText = r.Text;
+          const color = r['Màu'] || '';
+          const colorTip = color ? COLOR_LABELS[color] || color : '';
+          const colorClass = color ? ` color-col color-${color.toLowerCase()}` : ' color-col';
+          const asciiClass = r.ascii ? ' ascii-row' : '';
+          return '<tr class="jp-click-row' + asciiClass + '"' + rowClass
             + ` data-jp-text="${htmlAttrEscape(jpText)}"`
+            + ` data-color="${htmlAttrEscape(color)}"`
             + ` data-jp-label="${htmlAttrEscape(label)}"`
-            + ` title="Click → copy Kanji (${htmlAttrEscape(label)})">`
+            + ` title="Click=copy · ${htmlAttrEscape(r['Phím tắt'])}">`
+            + `<td class="pos-col">${htmlEscape(r.FieldId)}</td>`
             + `<td class="pos-col">${htmlEscape(r.Row)}</td>`
             + `<td class="pos-col">${htmlEscape(r.Col)}</td>`
-            + `<td class="jp-col">${htmlEscape(r['Chữ Nhật'])}</td>`
+            + `<td class="pos-col">${htmlEscape(r.Group)}</td>`
+            + `<td class="${colorClass.trim()}" data-color="${htmlAttrEscape(color)}" data-color-label="${htmlAttrEscape(label)}" title="${htmlAttrEscape(colorTip)}">${htmlEscape(color || '—')}</td>`
+            + `<td class="hotkey-col">${htmlEscape(r['Phím tắt'])}</td>`
+            + `<td class="jp-col">${htmlEscape(r.Text)}</td>`
             + `<td class="kana-col">${readingHtml}</td>`
             + `<td class="romaji-col">${htmlEscape(romaji)}</td>`
             + '</tr>';
@@ -1407,17 +1883,18 @@
       attachJapaneseClickHandlers();
 
       // Build .txt content
-      const maxJp = Math.max(...dataRows.map((r) => r['Chữ Nhật'].length), 12);
+      const maxId = Math.max(...dataRows.map((r) => r.FieldId.length), 8);
+      const maxJp = Math.max(...dataRows.map((r) => r.Text.length), 12);
       const maxReading = Math.max(...dataRows.map((r) => r['Cách đọc Hiragana/Katakana'].length), 24);
       const maxRo = Math.max(...dataRows.map((r) => r['Romaji / cách gõ'].length), 16);
-      const sep = '-'.repeat(6 + 6 + maxJp + maxReading + maxRo + 10);
+      const sep = '-'.repeat(6 + 6 + 6 + maxId + maxJp + maxReading + maxRo + 16);
       const txtLines = [
-        'Japanese Text Report',
+        'Text Report (Japanese + PF / labels)',
         sep,
-        `${'Row'.padEnd(5)} ${'Col'.padEnd(5)} ${'Chữ Nhật'.padEnd(maxJp + 2)} ${'Cách đọc Hiragana/Katakana'.padEnd(maxReading + 2)} Romaji / cách gõ`,
+        `${'FieldId'.padEnd(maxId + 2)} ${'Row'.padEnd(5)} ${'Col'.padEnd(5)} ${'Text'.padEnd(maxJp + 2)} ${'Cách đọc Hiragana/Katakana'.padEnd(maxReading + 2)} Romaji / cách gõ`,
         sep,
         ...dataRows.map((r) =>
-          `${String(r.Row).padEnd(5)} ${String(r.Col).padEnd(5)} ${r['Chữ Nhật'].padEnd(maxJp + 2)} ${r['Cách đọc Hiragana/Katakana'].padEnd(maxReading + 2)} ${r['Romaji / cách gõ']}`
+          `${String(r.FieldId).padEnd(maxId + 2)} ${String(r.Row).padEnd(5)} ${String(r.Col).padEnd(5)} ${r.Text.padEnd(maxJp + 2)} ${r['Cách đọc Hiragana/Katakana'].padEnd(maxReading + 2)} ${r['Romaji / cách gõ']}`
         ),
         sep
       ];
@@ -1447,6 +1924,175 @@
       dlCsv.href = csvUrl;
       dlCsv.download = 'japanese_text_report.csv';
       dlCsv.classList.remove('disabled');
+    }
+
+    function renderInputReport(rows) {
+      const reportRows = rows
+        .filter(isReportableInputField)
+        .sort((a, b) => Number(a.Row) - Number(b.Row) || Number(a.Col) - Number(b.Col));
+      const card = document.getElementById('inputReportCard');
+      const tableDiv = document.getElementById('inputReportTable');
+
+      if (!reportRows.length) {
+        card.style.display = 'none';
+        return;
+      }
+      card.style.display = '';
+
+      const cols = ['FieldId', 'Row', 'Col', 'Length', 'Type', 'FORM item', 'Phím tắt', 'PIC Clause', 'COBOL Name', 'Group'];
+      const dataRows = reportRows.map((row) => ({
+        FieldId: row.FieldId,
+        Row: row.Row,
+        Col: row.Col,
+        Length: displayFieldLength(row),
+        Type: row.MfgType || '',
+        'FORM item': formMenuLabelForRow(row),
+        'Phím tắt': hotkeyLabelForField(row),
+        'PIC Clause': inferPicClause(row),
+        'COBOL Name': row.CobolName || '',
+        Group: row.Group || ''
+      }));
+
+      const html = [
+        '<table class="input-report-table jp-report-table"><thead><tr>',
+        '<th class="pos-col">FieldId</th>',
+        '<th class="pos-col">Row</th>',
+        '<th class="pos-col">Col</th>',
+        '<th class="pos-col">Length</th>',
+        '<th class="pos-col">Type</th>',
+        '<th class="pos-col">FORM item</th>',
+        '<th class="pos-col">Phím tắt</th>',
+        '<th class="pos-col">PIC Clause</th>',
+        '<th class="pos-col">COBOL Name</th>',
+        '<th class="pos-col">Group</th>',
+        '</tr></thead><tbody>',
+        ...reportRows.map((row, i) => {
+          const r = dataRows[i];
+          const label = `Row ${r.Row} Col ${r.Col} · ${r.FieldId || ''}`;
+          const payload = [
+            row.FieldId,
+            row.MfgType || '',
+            row.Row,
+            row.Col,
+            displayFieldLength(row),
+            row.FormItemType
+          ].map((v) => String(v ?? '')).join('|');
+          return '<tr class="input-click-row"'
+            + ` data-field-payload="${htmlAttrEscape(payload)}"`
+            + ` data-field-label="${htmlAttrEscape(label)}"`
+            + ` title="Click=copy · ${htmlAttrEscape(hotkeyDetailForField(row))}">`
+            + `<td class="pos-col">${htmlEscape(r.FieldId)}</td>`
+            + `<td class="pos-col">${htmlEscape(r.Row)}</td>`
+            + `<td class="pos-col">${htmlEscape(r.Col)}</td>`
+            + `<td class="len-col">${htmlEscape(r.Length)}</td>`
+            + `<td class="pos-col">${htmlEscape(r.Type)}</td>`
+            + `<td class="form-menu-col">${htmlEscape(r['FORM item'])}</td>`
+            + `<td class="hotkey-col">${htmlEscape(r['Phím tắt'])}</td>`
+            + `<td class="pos-col">${htmlEscape(r['PIC Clause'])}</td>`
+            + `<td class="pos-col">${htmlEscape(r['COBOL Name'])}</td>`
+            + `<td class="pos-col">${htmlEscape(r.Group)}</td>`
+            + '</tr>';
+        }),
+        '</tbody></table>',
+        `<div class="jp-missing-note">${reportRows.length} ô · Shift+N=PIC9 Shift+S=PIC S Shift+A=PIC X Shift+J/M · F2=桁数 · form-helper-config.json</div>`
+      ].join('');
+      tableDiv.classList.add('jp-report-wrap');
+      tableDiv.innerHTML = html;
+      attachJapaneseClickHandlers();
+
+      const maxId = Math.max(...dataRows.map((r) => r.FieldId.length), 8);
+      const txtLines = [
+        'Input Report (Row / Col / Length / PIC)',
+        '-'.repeat(80),
+        `${'FieldId'.padEnd(maxId + 2)} ${'Row'.padEnd(5)} ${'Col'.padEnd(5)} ${'Len'.padEnd(5)} ${'Type'.padEnd(6)} Phím tắt   FORM item          PIC Clause           COBOL`,
+        '-'.repeat(80),
+        ...dataRows.map((r) =>
+          `${String(r.FieldId).padEnd(maxId + 2)} ${String(r.Row).padEnd(5)} ${String(r.Col).padEnd(5)} ${String(r.Length).padEnd(5)} ${String(r.Type).padEnd(6)} ${String(r['Phím tắt']).padEnd(10)} ${String(r['FORM item']).padEnd(18)} ${String(r['PIC Clause']).padEnd(20)} ${r['COBOL Name']}`
+        ),
+        '-'.repeat(80)
+      ];
+      const csvLines = [
+        cols.map((c) => '"' + c + '"').join(','),
+        ...dataRows.map((r) => cols.map((c) => '"' + String(r[c] || '').replace(/"/g, '""') + '"').join(','))
+      ];
+      const txtUrl = URL.createObjectURL(new Blob([txtLines.join('\n')], { type: 'text/plain;charset=utf-8' }));
+      const csvUrl = URL.createObjectURL(new Blob(['\uFEFF' + csvLines.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+      state.urls.push(txtUrl, csvUrl);
+
+      const dlTxt = document.getElementById('downloadInputReport');
+      dlTxt.href = txtUrl;
+      dlTxt.download = 'input_field_report.txt';
+      dlTxt.classList.remove('disabled');
+
+      const dlCsv = document.getElementById('downloadInputCsv');
+      dlCsv.href = csvUrl;
+      dlCsv.download = 'input_field_report.csv';
+      dlCsv.classList.remove('disabled');
+    }
+
+    function renderUnderlineReport(rows) {
+      const reportRows = rows
+        .filter(isUnderlineOnlyField)
+        .sort((a, b) => Number(a.Row) - Number(b.Row) || Number(a.Col) - Number(b.Col));
+      const card = document.getElementById('ulReportCard');
+      const tableDiv = document.getElementById('ulReportTable');
+
+      if (!reportRows.length) {
+        card.style.display = 'none';
+        return;
+      }
+      card.style.display = '';
+
+      const html = [
+        '<table class="input-report-table jp-report-table"><thead><tr>',
+        '<th class="pos-col">FieldId</th>',
+        '<th class="pos-col">Row</th>',
+        '<th class="pos-col">Col</th>',
+        '<th class="pos-col">Length</th>',
+        '<th class="pos-col">Fill</th>',
+        '<th class="pos-col">Phím tắt</th>',
+        '</tr></thead><tbody>',
+        ...reportRows.map((row) => {
+          const len = displayFieldLength(row);
+          const fill = buildUnderlineFill(row);
+          const label = `Row ${row.Row} Col ${row.Col} · ${row.FieldId || ''}`;
+          return '<tr class="ul-click-row jp-click-row"'
+            + ` data-ul-text="${htmlAttrEscape(fill)}"`
+            + ` data-field-id="${htmlAttrEscape(row.FieldId)}"`
+            + ` data-ul-row="${htmlAttrEscape(row.Row)}"`
+            + ` data-ul-col="${htmlAttrEscape(row.Col)}"`
+            + ` data-ul-len="${htmlAttrEscape(len)}"`
+            + ` data-ul-label="${htmlAttrEscape(label)}"`
+            + ` title="Shift+F=固定リテラル → click → F8 gõ gạch chân">`
+            + `<td class="pos-col">${htmlEscape(row.FieldId)}</td>`
+            + `<td class="pos-col">${htmlEscape(row.Row)}</td>`
+            + `<td class="pos-col">${htmlEscape(row.Col)}</td>`
+            + `<td class="len-col">${htmlEscape(len)}</td>`
+            + `<td class="pos-col" style="font-family:Consolas,monospace">${htmlEscape(fill)}</td>`
+            + `<td class="hotkey-col">${htmlEscape(UNDERLINE_HOTKEY)}</td>`
+            + '</tr>';
+        }),
+        '</tbody></table>',
+        `<div class="jp-missing-note">${reportRows.length} gạch chân — Shift+F → click → F8 (dấu -). Không dùng Shift+N (ra ZZZZZ9).</div>`
+      ].join('');
+      tableDiv.classList.add('jp-report-wrap');
+      tableDiv.innerHTML = html;
+      attachJapaneseClickHandlers();
+
+      const txtLines = [
+        'Underline Report (gạch chân attr U)',
+        '-'.repeat(60),
+        ...reportRows.map((row) =>
+          `${row.FieldId}  Row=${row.Row}  Col=${row.Col}  Len=${displayFieldLength(row)}  Fill=${buildUnderlineFill(row)}  Hotkey=${UNDERLINE_HOTKEY}`
+        ),
+        '-'.repeat(60)
+      ];
+      const txtUrl = URL.createObjectURL(new Blob([txtLines.join('\n')], { type: 'text/plain;charset=utf-8' }));
+      state.urls.push(txtUrl);
+      const dlTxt = document.getElementById('downloadUlReport');
+      dlTxt.href = txtUrl;
+      dlTxt.download = 'underline_report.txt';
+      dlTxt.classList.remove('disabled');
     }
 
     function renderPatchTargets() {
@@ -1817,6 +2463,8 @@
           DecodeStatus: literalInfo.status,
           Attr: field.attrRaw,
           Group: (groupByField.get(field.fieldId) || []).join(';'),
+          PicClause: '',
+          CobolName: '',
           ManualReview: isOutOfBounds(field, parsed) ? 'OutOfBounds' : '',
           RawLine: field.rawLine
         };
@@ -1937,8 +2585,10 @@
       const rowRomaji = Array.from({ length: rowsN }, () => []);
       for (const row of rows) {
         const lit = formatLabelText(row);
-        if (hasJapanese(lit)) {
+        if (isReportableFixedLiteral(row)) {
           japaneseByField.set(row.FieldId, lit);
+        }
+        if (hasJapanese(lit)) {
           const romaji = japaneseToRomaji(lit);
           romajiByField.set(row.FieldId, romaji);
           const rIdx = Number(row.Row) - 1;
@@ -2146,21 +2796,20 @@
       return len >= 20 && hasAttr(row, 'U') && (!text || text === '-');
     }
 
-    function formatLabelText(row) {
+    /** Plain label for FORM / report / copy — never wrap in [ ] from U+V box attrs. */
+    function plainLabelText(row) {
       let text = sanitizeLiteralText(row.Literal || '');
       if (!text || text.startsWith('[JEF HEX]')) return '';
       if (typeof JefHexDecode !== 'undefined' && typeof JefHexDecode.normalizeJefText === 'function') {
         text = JefHexDecode.normalizeJefText(text);
       }
+      return text;
+    }
 
+    function formatLabelText(row) {
+      const text = plainLabelText(row);
+      if (!text) return '';
       const len = fieldLength(row) || Number(row.Length) || 0;
-      if (hasAttr(row, 'V') && hasAttr(row, 'U')) {
-        const inner = text;
-        if (len >= inner.length + 2) {
-          return '[' + inner + ']';
-        }
-      }
-
       return fitToCols(text, len);
     }
 

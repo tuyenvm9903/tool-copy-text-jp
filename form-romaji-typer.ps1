@@ -23,7 +23,10 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 
 $ClipboardPrefix = 'FORM_JP>>>'
+$ColorClipboardPrefix = 'FORM_COLOR>>>'
+$FieldClipboardPrefix = 'FORM_FIELD>>>'
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+$configPath = Join-Path $ScriptDir 'form-helper-config.json'
 
 if (-not ('FormInjector' -as [type])) {
     Add-Type -ReferencedAssemblies System.Windows.Forms @"
@@ -40,7 +43,9 @@ public static class FormInjector {
     private const uint KEYEVENTF_UNICODE = 0x0004;
     private const uint WM_CHAR = 0x0102;
 
-    private static bool prevF6, prevF8, prevCombo;
+    private static bool prevF2, prevF6, prevF7, prevF8;
+    private static bool prevCombo, prevColorCombo, prevLenCombo, prevLitCombo, prevNumCombo, prevAlphaCombo;
+    private static bool prevShiftN, prevShiftA, prevShiftS, prevShiftF, prevShiftJ, prevShiftM;
 
     [StructLayout(LayoutKind.Sequential)]
     private struct INPUT {
@@ -100,6 +105,7 @@ public static class FormInjector {
     private static extern bool GetGUIThreadInfo(uint idThread, ref GUITHREADINFO lpsi);
 
     public static string ClipboardPrefix = "FORM_JP>>>";
+    public static string ColorClipboardPrefix = "FORM_COLOR>>>";
     public static string LogPath = Path.Combine(Path.GetTempPath(), "form-jp-inject.log");
 
     private static void Log(string msg) {
@@ -122,15 +128,55 @@ public static class FormInjector {
         return (GetAsyncKeyState(vk) & 0x8000) != 0;
     }
 
-    public static bool CheckHotkeyPressed() {
+    private static bool ShiftDown() {
+        return IsDown(0x10) || IsDown(0xA0) || IsDown(0xA1);
+    }
+
+    // 0=none 1=text 2=color 3=numeric 4=alpha 6=length 7=fixed-literal 8=japanese 9=mixed 10=signed
+    public static int CheckHotkeyAction() {
+        bool f2 = IsDown(0x71);
         bool f6 = IsDown(0x75);
+        bool f7 = IsDown(0x76);
         bool f8 = IsDown(0x77);
-        bool combo = IsDown(0x11) && IsDown(0x12) && IsDown(0x4A);
-        bool fire = (f6 && !prevF6) || (f8 && !prevF8) || (combo && !prevCombo);
-        prevF6 = f6;
-        prevF8 = f8;
-        prevCombo = combo;
-        return fire;
+        bool textCombo = IsDown(0x11) && IsDown(0x12) && IsDown(0x4A);
+        bool colorCombo = IsDown(0x11) && IsDown(0x12) && IsDown(0x4B);
+        bool lenCombo = IsDown(0x11) && IsDown(0x12) && IsDown(0x4C);
+        bool litCombo = IsDown(0x11) && IsDown(0x12) && IsDown(0x46);
+        bool numCombo = IsDown(0x11) && IsDown(0x12) && IsDown(0x4E);
+        bool alphaCombo = IsDown(0x11) && IsDown(0x12) && IsDown(0x41);
+        bool shift = ShiftDown();
+        bool sn = shift && IsDown(0x4E);
+        bool sa = shift && IsDown(0x41);
+        bool ss = shift && IsDown(0x53);
+        bool sf = shift && IsDown(0x46);
+        bool sj = shift && IsDown(0x4A);
+        bool sm = shift && IsDown(0x4D);
+        int action = 0;
+        if ((sf && !prevShiftF) || (litCombo && !prevLitCombo)) action = 7;
+        else if ((f2 && !prevF2) || (lenCombo && !prevLenCombo)) action = 6;
+        else if (ss && !prevShiftS) action = 10;
+        else if ((sn && !prevShiftN) || (numCombo && !prevNumCombo)) action = 3;
+        else if ((sa && !prevShiftA) || (alphaCombo && !prevAlphaCombo)) action = 4;
+        else if ((sj && !prevShiftJ)) action = 8;
+        else if ((sm && !prevShiftM)) action = 9;
+        else if ((f7 && !prevF7) || (colorCombo && !prevColorCombo)) action = 2;
+        else if ((f6 && !prevF6) || (f8 && !prevF8) || (textCombo && !prevCombo)) action = 1;
+        prevF2 = f2; prevF6 = f6; prevF7 = f7; prevF8 = f8;
+        prevCombo = textCombo; prevColorCombo = colorCombo; prevLenCombo = lenCombo;
+        prevLitCombo = litCombo; prevNumCombo = numCombo; prevAlphaCombo = alphaCombo;
+        prevShiftN = sn; prevShiftA = sa; prevShiftS = ss; prevShiftF = sf;
+        prevShiftJ = sj; prevShiftM = sm;
+        return action;
+    }
+
+    public static string GetClipboardColor() {
+        try {
+            if (!Clipboard.ContainsText()) return "";
+            string clip = Clipboard.GetText() ?? "";
+            if (clip.StartsWith(ColorClipboardPrefix))
+                return clip.Substring(ColorClipboardPrefix.Length).Trim().ToUpperInvariant();
+            return "";
+        } catch { return ""; }
     }
 
     public static IntPtr GetTargetHwnd() {
@@ -245,6 +291,156 @@ function Get-ClipboardJapanese {
     return [FormInjector]::GetClipboardJapanese()
 }
 
+function Get-HelperConfig {
+    if (Test-Path -LiteralPath $configPath) {
+        return Get-Content -LiteralPath $configPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    }
+    return [pscustomobject]@{
+        colorMacros = [pscustomobject]@{ H = '%ti'; DEFAULT = '%ti' }
+        fieldTypeMacros = [pscustomobject]@{
+            NumericInputOutput = [pscustomobject]@{ menuMacro = '%in'; hotkey = 'F5' }
+            AlphaInputOutput = [pscustomobject]@{ menuMacro = '%ij'; hotkey = 'F4' }
+            Output = [pscustomobject]@{ menuMacro = '%io'; hotkey = 'F3' }
+        }
+    }
+}
+
+function Get-ColorMacroConfig {
+    return Get-HelperConfig
+}
+
+function Get-ClipboardFieldInfo {
+    try {
+        if (-not [System.Windows.Forms.Clipboard]::ContainsText()) { return $null }
+        $clip = [System.Windows.Forms.Clipboard]::GetText()
+        if (-not $clip.StartsWith($FieldClipboardPrefix)) { return $null }
+        $body = $clip.Substring($FieldClipboardPrefix.Length).TrimStart('|')
+        $parts = $body.Split('|')
+        if ($parts.Count -lt 6) { return $null }
+        return [pscustomobject]@{
+            FieldId = $parts[0].Trim()
+            MfgType = $parts[1].Trim()
+            Row = $parts[2].Trim()
+            Col = $parts[3].Trim()
+            Length = $parts[4].Trim()
+            FormItemType = $parts[5].Trim()
+            MenuLabel = if ($parts.Count -gt 6) { $parts[6].Trim() } else { '' }
+        }
+    } catch { return $null }
+}
+
+function Get-FieldTypeMacro {
+    param([string]$FormItemType)
+    $cfg = Get-HelperConfig
+    $macros = $cfg.fieldTypeMacros
+    if (-not $macros) { return $null }
+    if ($macros.PSObject.Properties.Name -contains $FormItemType) {
+        return $macros.$FormItemType
+    }
+    return $null
+}
+
+function Invoke-FormFieldPlacement {
+    param(
+        [string]$ExpectedType,
+        [string]$MacroKey
+    )
+
+    $info = Get-ClipboardFieldInfo
+    if (-not $info) {
+        Write-Host '[!] Clipboard khong co FORM_FIELD>>> — click dong Input Report trong launcher.' -ForegroundColor Red
+        [System.Media.SystemSounds]::Beep.Play()
+        return
+    }
+    if ($ExpectedType -and $info.FormItemType -ne $ExpectedType) {
+        $pic = $info.FieldId
+        Write-Host "[~] Clipboard type=$($info.FormItemType), phim cho $ExpectedType (van chay macro)" -ForegroundColor Yellow
+    }
+
+    $key = if ($MacroKey) { $MacroKey } else { $ExpectedType }
+    $entry = Get-FieldTypeMacro -FormItemType $key
+    if (-not $entry -and $ExpectedType) {
+        $entry = Get-FieldTypeMacro -FormItemType $info.FormItemType
+    }
+    if (-not $entry -or -not $entry.menuMacro) {
+        Write-Host "[!] Khong co menuMacro cho: $key" -ForegroundColor Red
+        return
+    }
+
+    $label = if ($entry.label) { $entry.label } else { $info.MenuLabel }
+    $hotkey = if ($entry.hotkey) { $entry.hotkey } else { '?' }
+    Write-Host "[OK] $($info.FieldId) Row=$($info.Row) Col=$($info.Col) Len=$($info.Length) -> $label ($hotkey)" -ForegroundColor Green
+    Write-Host '     Click vi tri tren luoi FORM, roi F2 go do dai (桁数)' -ForegroundColor Cyan
+    Start-Sleep -Milliseconds 250
+    [System.Windows.Forms.SendKeys]::SendWait([string]$entry.menuMacro)
+    Write-Host '[OK] Da gui menu macro.' -ForegroundColor Green
+}
+
+function Invoke-FixedLiteralMenu {
+    $cfg = Get-HelperConfig
+    $entry = $null
+    if ($cfg.fieldTypeMacros -and ($cfg.fieldTypeMacros.PSObject.Properties.Name -contains 'FixedLiteral')) {
+        $entry = $cfg.fieldTypeMacros.FixedLiteral
+    }
+    $macro = if ($entry -and $entry.menuMacro) { $entry.menuMacro } elseif ($cfg.fixedLiteralMacro) { $cfg.fixedLiteralMacro } else { '%if' }
+    $hk = if ($entry -and $entry.hotkey) { $entry.hotkey } else { 'Shift+F' }
+    Write-Host "[OK] Mo 固定リテラル(F) ($hk) — click vi tri, roi F8 go text/gach chan" -ForegroundColor Green
+    Start-Sleep -Milliseconds 250
+    [System.Windows.Forms.SendKeys]::SendWait([string]$macro)
+    Write-Host '[OK] Da gui menu macro.' -ForegroundColor Green
+}
+
+function Inject-FieldLengthFromClipboard {
+    $info = Get-ClipboardFieldInfo
+    if (-not $info) {
+        Write-Host '[!] Clipboard khong co FORM_FIELD>>> — click dong Input Report.' -ForegroundColor Red
+        [System.Media.SystemSounds]::Beep.Play()
+        return
+    }
+    if ([string]::IsNullOrWhiteSpace($info.Length) -or $info.Length -eq 'EP') {
+        Write-Host "[!] Length khong hop le: $($info.Length)" -ForegroundColor Red
+        return
+    }
+    Write-Host "[OK] Go Length (桁数): $($info.Length) cho $($info.FieldId)" -ForegroundColor Green
+    Start-Sleep -Milliseconds 200
+    [FormInjector]::TypeText($info.Length, 40)
+    Write-Host '[OK] Xong length.' -ForegroundColor Green
+}
+
+function Invoke-FormColorMacro {
+    param([string]$ColorCode)
+    $cfg = Get-ColorMacroConfig
+    $code = if ([string]::IsNullOrWhiteSpace($ColorCode)) { 'DEFAULT' } else { $ColorCode.ToUpperInvariant() }
+    $macros = $cfg.colorMacros
+    $macro = $null
+    if ($macros.PSObject.Properties.Name -contains $code) {
+        $macro = $macros.$code
+    }
+    if (-not $macro -and ($macros.PSObject.Properties.Name -contains 'DEFAULT')) {
+        $macro = $macros.DEFAULT
+    }
+    if (-not $macro) {
+        Write-Host "[!] Khong co macro cho mau: $code" -ForegroundColor Red
+        return
+    }
+    Write-Host "[OK] Macro mau $code : $macro" -ForegroundColor Green
+    Start-Sleep -Milliseconds 250
+    [System.Windows.Forms.SendKeys]::SendWait($macro)
+}
+
+function Inject-ColorFromClipboard {
+    [FormInjector]::ColorClipboardPrefix = $ColorClipboardPrefix
+    $color = [FormInjector]::GetClipboardColor()
+    if ([string]::IsNullOrWhiteSpace($color)) {
+        Write-Host '[!] Clipboard khong co FORM_COLOR>>> — Shift+click cot Mau trong launcher.' -ForegroundColor Red
+        [System.Media.SystemSounds]::Beep.Play()
+        return
+    }
+    Write-Host "[OK] Ap dung mau: $color (chon item trong FORM truoc)" -ForegroundColor Green
+    Invoke-FormColorMacro -ColorCode $color
+    Write-Host '[OK] Xong mau.' -ForegroundColor Green
+}
+
 function Resolve-HotkeyVk {
     param([string]$Name)
     switch ($Name.ToUpperInvariant()) {
@@ -276,12 +472,12 @@ function Start-HotkeyInjector {
 
     Write-Host '=== FORM Japanese Injector ===' -ForegroundColor Cyan
     Write-Host ''
-    Write-Host 'BUOC 1: Launcher -> click dong chu Nhat (copy TRUOC)'
-    Write-Host 'BUOC 2: FORM -> menu 項目(I) -> 固定リテラル'
-    Write-Host '         -> click vi tri Row/Col (con tro den)'
-    Write-Host 'BUOC 3: Nhan F6 hoac F8 hoac Ctrl+Alt+J'
+    Write-Host 'ITEM (項目): Shift+N=数字 Shift+A=英数字 Shift+S=PIC S Shift+J=日本語 Shift+M=混在 Shift+F=固定リテラル'
+    Write-Host '  click Input/Underline row -> Shift+... -> click vi tri -> F2 (Length) hoac F8 (text/-)'
     Write-Host ''
-    Write-Host 'Phim: F6 / F8 / Ctrl+Alt+J  (F9 = PF9 CAN trong FORM)'
+    Write-Host 'Shift+N/S=数字(N)  Shift+A=英数字(A)  Shift+J=日本語  Shift+M=混在  Shift+F=固定リテラル'
+    Write-Host 'F2=桁数  F8=text  F7=mau'
+    Write-Host 'Config: form-helper-config.json'
     Write-Host "Log: $logPath"
     Write-Host ''
     if ($preview) {
@@ -295,10 +491,21 @@ function Start-HotkeyInjector {
 
     $lastFire = [DateTime]::MinValue
     while ($true) {
-        if ([FormInjector]::CheckHotkeyPressed()) {
+        $action = [FormInjector]::CheckHotkeyAction()
+        if ($action -ne 0) {
             $now = [DateTime]::UtcNow
             if (($now - $lastFire).TotalMilliseconds -gt 800) {
-                [FormInjector]::InjectFromClipboard($IntervalMs)
+                switch ($action) {
+                    1 { [FormInjector]::InjectFromClipboard($IntervalMs) }
+                    2 { Inject-ColorFromClipboard }
+                    3 { Invoke-FormFieldPlacement -ExpectedType 'NumericInputOutput' -MacroKey 'NumericInputOutput' }
+                    4 { Invoke-FormFieldPlacement -ExpectedType 'AlphaInputOutput' -MacroKey 'AlphaInputOutput' }
+                    6 { Inject-FieldLengthFromClipboard }
+                    7 { Invoke-FixedLiteralMenu }
+                    8 { Invoke-FormFieldPlacement -ExpectedType 'Japanese' -MacroKey 'Japanese' }
+                    9 { Invoke-FormFieldPlacement -ExpectedType 'Mixed' -MacroKey 'Mixed' }
+                    10 { Invoke-FormFieldPlacement -ExpectedType 'NumericInputOutput' -MacroKey 'SignedNumeric' }
+                }
                 $lastFire = $now
             }
             Start-Sleep -Milliseconds 400

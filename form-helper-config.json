@@ -1,0 +1,146 @@
+﻿{
+
+  "notes": "FORM V11 項目(I): Shift+N=数字(N) Shift+A=英数字(A) Shift+S=数字 signed Shift+J=日本語 Shift+M=混在 Shift+F=固定リテラル. Macro = Alt+I + chu cai menu.",
+
+  "textHotkeys": { "hotkey": "F8", "backup": "F6 / Ctrl+Alt+J" },
+
+  "colorHotkeys": { "hotkey": "F7", "backup": "Ctrl+Alt+K" },
+
+  "lengthHotkey": { "hotkey": "F2", "backup": "Ctrl+Alt+L" },
+
+  "fixedLiteralMacro": "%if",
+
+  "underlineChar": "-",
+
+  "fieldTypeMacros": {
+
+    "NumericInputOutput": {
+
+      "label": "数字(N)",
+
+      "hotkey": "Shift+N",
+
+      "backupHotkey": "Ctrl+Alt+N",
+
+      "menuMacro": "%in"
+
+    },
+
+    "SignedNumeric": {
+
+      "label": "数字(N)",
+
+      "hotkey": "Shift+S",
+
+      "backupHotkey": "Ctrl+Alt+S",
+
+      "menuMacro": "%in"
+
+    },
+
+    "AlphaInputOutput": {
+
+      "label": "英数字(A)",
+
+      "hotkey": "Shift+A",
+
+      "backupHotkey": "Ctrl+Alt+A",
+
+      "menuMacro": "%ia"
+
+    },
+
+    "Output": {
+
+      "label": "英数字(A)",
+
+      "hotkey": "Shift+A",
+
+      "backupHotkey": "Ctrl+Alt+A",
+
+      "menuMacro": "%ia"
+
+    },
+
+    "Japanese": {
+
+      "label": "日本語(J)",
+
+      "hotkey": "Shift+J",
+
+      "backupHotkey": "Ctrl+Alt+Y",
+
+      "menuMacro": "%ij"
+
+    },
+
+    "Mixed": {
+
+      "label": "混在(M)",
+
+      "hotkey": "Shift+M",
+
+      "backupHotkey": "Ctrl+Alt+M",
+
+      "menuMacro": "%im"
+
+    },
+
+    "FixedLiteral": {
+
+      "label": "固定リテラル(F)",
+
+      "hotkey": "Shift+F",
+
+      "backupHotkey": "Ctrl+Alt+F",
+
+      "menuMacro": "%if"
+
+    }
+
+  },
+
+  "colorMacros": {
+
+    "H": "%ti",
+
+    "R": "%ti{R}",
+
+    "W": "%ti{W}",
+
+    "C": "%ti{C}",
+
+    "Y": "%ti{Y}",
+
+    "M": "%ti{M}",
+
+    "B": "%ti{B}",
+
+    "N": "%ti{N}",
+
+    "DEFAULT": "%ti"
+
+  },
+
+  "colorLabels": {
+
+    "H": "赤/強調 (highlight)",
+
+    "R": "赤 (red)",
+
+    "W": "白 (white)",
+
+    "C": "シアン (cyan)",
+
+    "Y": "黄 (yellow)",
+
+    "M": "マゼンタ (magenta)",
+
+    "B": "点滅 (blink)",
+
+    "N": "標準 (normal)"
+
+  }
+
+}
+
